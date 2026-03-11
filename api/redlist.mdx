@@ -778,3 +778,197 @@ curl "https://your-domain.com/api/redlist/assessment/200789789"
   }
 }
 ```
+
+## Get Assessment Age Distribution
+
+Get the distribution of species by years since last assessment.
+
+<CodeGroup>
+```bash GET /api/redlist/assessments
+curl "https://your-domain.com/api/redlist/assessments?taxon=mammalia"
+```
+</CodeGroup>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group to analyze
+</ParamField>
+
+### Response
+
+<ResponseField name="ranges" type="array">
+  Array of year range objects with species counts
+  
+  <Expandable title="Range Object">
+    <ResponseField name="range" type="string">
+      Human-readable range (e.g., "0-5 years", "5-10 years")
+    </ResponseField>
+    
+    <ResponseField name="count" type="number">
+      Number of species in this range
+    </ResponseField>
+    
+    <ResponseField name="minYear" type="number">
+      Minimum years since assessment for this range
+    </ResponseField>
+    
+    <ResponseField name="maxYear" type="number">
+      Maximum years since assessment for this range
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Note>
+This endpoint helps identify outdated assessments. Species not assessed in 10+ years are often prioritized for reassessment.
+</Note>
+
+## Estimate IUCN Criterion B
+
+Estimate IUCN Criterion B parameters (EOO, AOO, locations) from GBIF occurrence data.
+
+<CodeGroup>
+```bash GET /api/redlist/criteria-estimate
+curl "https://your-domain.com/api/redlist/criteria-estimate?speciesKey=2440447&minYear=2010&gridSize=2"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField query="speciesKey" type="string" required>
+  GBIF species key
+</ParamField>
+
+<ParamField query="minYear" type="number">
+  Minimum year for occurrence records
+</ParamField>
+
+<ParamField query="maxYear" type="number">
+  Maximum year for occurrence records
+</ParamField>
+
+<ParamField query="maxUncertainty" type="number">
+  Maximum coordinate uncertainty in meters (e.g., 10000 for 10km)
+</ParamField>
+
+<ParamField query="gridSize" type="number" default={2}>
+  AOO grid cell size in kilometers (IUCN standard is 2km)
+</ParamField>
+
+<ParamField query="clusterDistance" type="number" default={10}>
+  Distance in kilometers for clustering locations (IUCN standard is ~10km)
+</ParamField>
+
+<ParamField query="outlierDistance" type="number" default={0}>
+  Distance in kilometers to exclude outliers from EOO calculation (0 = no outlier removal)
+</ParamField>
+
+<ParamField query="basisOfRecord" type="string">
+  Comma-separated list of GBIF basis of record types to include
+</ParamField>
+
+<ParamField query="maxPoints" type="number" default={10000}>
+  Maximum number of GBIF records to fetch
+</ParamField>
+
+<ParamField query="prevalence" type="number">
+  Estimated fraction of EOO that is occupied (0-1). Used for AOO estimation when aooMethod="eoo-prevalence"
+</ParamField>
+
+<ParamField query="aooMethod" type="string" default="gbif">
+  Method for AOO calculation: "gbif" (grid on actual points) or "eoo-prevalence" (fraction of EOO)
+</ParamField>
+
+### Response
+
+<ResponseField name="eoo" type="object">
+  Extent of Occurrence results
+  
+  <Expandable title="EOO Object">
+    <ResponseField name="area_km2" type="number">
+      EOO area in square kilometers
+    </ResponseField>
+    
+    <ResponseField name="convex_hull" type="object">
+      GeoJSON polygon of the convex hull
+    </ResponseField>
+    
+    <ResponseField name="num_points" type="number">
+      Number of occurrence points used
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="aoo" type="object">
+  Area of Occupancy results
+  
+  <Expandable title="AOO Object">
+    <ResponseField name="area_km2" type="number">
+      AOO area in square kilometers (number of occupied grid cells × cell area)
+    </ResponseField>
+    
+    <ResponseField name="num_cells" type="number">
+      Number of occupied grid cells
+    </ResponseField>
+    
+    <ResponseField name="grid_size_km" type="number">
+      Grid cell size used
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="locations" type="object">
+  IUCN locations analysis
+  
+  <Expandable title="Locations Object">
+    <ResponseField name="num_locations" type="number">
+      Estimated number of locations (clusters of occurrences)
+    </ResponseField>
+    
+    <ResponseField name="cluster_distance_km" type="number">
+      Distance threshold used for clustering
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="temporal" type="object">
+  Temporal analysis of occurrences
+  
+  <Expandable title="Temporal Object">
+    <ResponseField name="min_year" type="number">
+      Earliest observation year
+    </ResponseField>
+    
+    <ResponseField name="max_year" type="number">
+      Most recent observation year
+    </ResponseField>
+    
+    <ResponseField name="year_span" type="number">
+      Years between earliest and latest observations
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="criterion_b" type="object">
+  Criterion B assessment
+  
+  <Expandable title="Criterion B Assessment">
+    <ResponseField name="meets_eoo_threshold" type="object">
+      Whether EOO meets thresholds for each category (CR: &lt;100km², EN: &lt;5,000km², VU: &lt;20,000km²)
+    </ResponseField>
+    
+    <ResponseField name="meets_aoo_threshold" type="object">
+      Whether AOO meets thresholds for each category (CR: &lt;10km², EN: &lt;500km², VU: &lt;2,000km²)
+    </ResponseField>
+    
+    <ResponseField name="meets_location_threshold" type="object">
+      Whether location count meets thresholds for each category (CR: ≤1, EN: ≤5, VU: ≤10)
+    </ResponseField>
+    
+    <ResponseField name="suggested_category" type="string">
+      Suggested Red List category based on Criterion B alone (not a full assessment)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Warning>
+This is a preliminary estimation tool only. Full IUCN Red List assessments require expert review, multiple criteria, and consideration of threats, population trends, and other factors beyond geographic range.
+</Warning>

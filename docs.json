@@ -69,8 +69,11 @@
             "pages": [
               "api/overview",
               "api/redlist",
-              "api/occurrences",
               "api/species",
+              "api/occurrences",
+              "api/search",
+              "api/literature",
+              "api/country",
               "api/cites"
             ]
           },

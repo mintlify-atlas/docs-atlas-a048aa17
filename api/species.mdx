@@ -364,6 +364,196 @@ Filter by specific data providers:
 - `iRecord` - UK Biological Records Centre
 - `BSBI` - Botanical Society of Britain and Ireland
 
+## Get Species Details
+
+Retrieve detailed information about a specific species from GBIF.
+
+<CodeGroup>
+```bash GET /api/species/[key]
+curl "https://your-domain.com/api/species/2440447"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField path="key" type="string" required>
+  GBIF species key
+</ParamField>
+
+### Response
+
+<ResponseField name="scientificName" type="string">
+  Scientific name of the species
+</ResponseField>
+
+<ResponseField name="vernacularNames" type="array">
+  Array of common names in various languages
+</ResponseField>
+
+<ResponseField name="taxonomy" type="object">
+  Taxonomic hierarchy (kingdom, phylum, class, order, family, genus)
+</ResponseField>
+
+<ResponseField name="gbifUrl" type="string">
+  Link to GBIF species page
+</ResponseField>
+
+<ResponseField name="imageUrl" type="string | null">
+  Representative image URL (if available)
+</ResponseField>
+
+## Get iNaturalist Photos
+
+Retrieve iNaturalist observations with photos for a species.
+
+<CodeGroup>
+```bash GET /api/species/[key]/inat-photos
+curl "https://your-domain.com/api/species/2440447/inat-photos?country=US&limit=20"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField path="key" type="string" required>
+  GBIF species key
+</ParamField>
+
+<ParamField query="country" type="string">
+  Filter by ISO country code (e.g., "US", "GB")
+</ParamField>
+
+<ParamField query="offset" type="number" default={0}>
+  Pagination offset
+</ParamField>
+
+<ParamField query="limit" type="number" default={10}>
+  Number of observations to return
+</ParamField>
+
+### Response
+
+<ResponseField name="observations" type="array">
+  Array of iNaturalist observation objects
+  
+  <Expandable title="Observation Object">
+    <ResponseField name="url" type="string">
+      iNaturalist observation URL
+    </ResponseField>
+    
+    <ResponseField name="date" type="string | null">
+      Observation date (ISO 8601)
+    </ResponseField>
+    
+    <ResponseField name="imageUrl" type="string | null">
+      Photo URL
+    </ResponseField>
+    
+    <ResponseField name="audioUrl" type="string | null">
+      Audio URL (if available)
+    </ResponseField>
+    
+    <ResponseField name="location" type="string | null">
+      Location description
+    </ResponseField>
+    
+    <ResponseField name="observer" type="string | null">
+      Observer name
+    </ResponseField>
+    
+    <ResponseField name="mediaType" type="string | null">
+      Type of media: "StillImage", "Sound", or "MovingImage"
+    </ResponseField>
+    
+    <ResponseField name="decimalLatitude" type="number | null">
+      Latitude coordinate
+    </ResponseField>
+    
+    <ResponseField name="decimalLongitude" type="number | null">
+      Longitude coordinate
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="totalCount" type="number">
+  Total number of iNaturalist observations available
+</ResponseField>
+
+## Get Record Type Breakdown
+
+Get a breakdown of observation types for a species.
+
+<CodeGroup>
+```bash GET /api/species/[key]/breakdown
+curl "https://your-domain.com/api/species/2440447/breakdown?country=US"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField path="key" type="string" required>
+  GBIF species key
+</ParamField>
+
+<ParamField query="country" type="string">
+  Filter by ISO country code
+</ParamField>
+
+<ParamField query="maxUncertainty" type="number">
+  Maximum coordinate uncertainty in meters
+</ParamField>
+
+<ParamField query="dataSource" type="string">
+  Filter by data source: "inaturalist", "irecord", or "bsbi"
+</ParamField>
+
+### Response
+
+<ResponseField name="breakdown" type="object">
+  Record counts by basis of record type
+  
+  <Expandable title="Breakdown Fields">
+    <ResponseField name="HUMAN_OBSERVATION" type="number">
+      Human observations
+    </ResponseField>
+    
+    <ResponseField name="PRESERVED_SPECIMEN" type="number">
+      Museum specimens
+    </ResponseField>
+    
+    <ResponseField name="MACHINE_OBSERVATION" type="number">
+      Camera traps, acoustic sensors
+    </ResponseField>
+    
+    <ResponseField name="OBSERVATION" type="number">
+      General observations
+    </ResponseField>
+    
+    <ResponseField name="MATERIAL_SAMPLE" type="number">
+      Material samples
+    </ResponseField>
+    
+    <ResponseField name="LIVING_SPECIMEN" type="number">
+      Living specimens (botanical gardens, zoos)
+    </ResponseField>
+    
+    <ResponseField name="FOSSIL_SPECIMEN" type="number">
+      Fossils
+    </ResponseField>
+    
+    <ResponseField name="LITERATURE" type="number">
+      Literature records
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="inat_count" type="number">
+  Subset of human observations from iNaturalist
+</ResponseField>
+
+<ResponseField name="total" type="number">
+  Total occurrence count
+</ResponseField>
+
 ## Performance Considerations
 
 - **CSV queries** (no filters): Very fast, &lt;100ms

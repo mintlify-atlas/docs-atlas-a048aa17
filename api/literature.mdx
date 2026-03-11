@@ -1,0 +1,204 @@
+---
+title: Literature Search API
+description: Search for scientific literature using OpenAlex, filtered by assessment date
+---
+
+## Search Literature
+
+Search for scientific publications mentioning a species, filtered relative to the IUCN assessment date.
+
+<CodeGroup>
+```bash GET /api/literature
+curl "https://your-domain.com/api/literature?scientificName=Panthera%20leo&assessmentYear=2016&limit=10&mode=after"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField query="scientificName" type="string" required>
+  Scientific name of the species (genus + species)
+</ParamField>
+
+<ParamField query="assessmentYear" type="number" required>
+  Year of the IUCN Red List assessment
+</ParamField>
+
+<ParamField query="limit" type="number" default={5}>
+  Maximum number of results to return (maximum: 20)
+</ParamField>
+
+<ParamField query="mode" type="string" default="after">
+  Filter mode:
+  - `after` - Publications after the assessment date (new evidence)
+  - `before` - Publications before the assessment date (evidence available at time of assessment)
+</ParamField>
+
+### Response
+
+<ResponseField name="results" type="array">
+  Array of publication objects from OpenAlex
+  
+  <Expandable title="Publication Object">
+    <ResponseField name="id" type="string">
+      OpenAlex work ID (URL)
+    </ResponseField>
+    
+    <ResponseField name="title" type="string">
+      Publication title
+    </ResponseField>
+    
+    <ResponseField name="doi" type="string | null">
+      Digital Object Identifier (DOI) if available
+    </ResponseField>
+    
+    <ResponseField name="publication_year" type="number">
+      Year published
+    </ResponseField>
+    
+    <ResponseField name="publication_date" type="string">
+      Full publication date (ISO 8601 format)
+    </ResponseField>
+    
+    <ResponseField name="cited_by_count" type="number">
+      Number of citations
+    </ResponseField>
+    
+    <ResponseField name="authors" type="array">
+      Array of author objects with display_name and id fields
+    </ResponseField>
+    
+    <ResponseField name="primary_location" type="object">
+      Publication venue information (journal, publisher, etc.)
+    </ResponseField>
+    
+    <ResponseField name="abstract_inverted_index" type="object | null">
+      Inverted index of abstract words (if available)
+    </ResponseField>
+    
+    <ResponseField name="is_open_access" type="boolean">
+      Whether the publication is open access
+    </ResponseField>
+    
+    <ResponseField name="open_access_url" type="string | null">
+      URL to open access version (if available)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="total_results" type="number">
+  Total number of publications matching the query (may exceed returned results)
+</ResponseField>
+
+<ResponseField name="assessment_year" type="number">
+  The assessment year used for filtering
+</ResponseField>
+
+<ResponseField name="mode" type="string">
+  The filter mode used ("after" or "before")
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "results": [
+    {
+      "id": "https://openalex.org/W3012345678",
+      "title": "Population genetics and conservation of the African lion",
+      "doi": "10.1111/mec.15234",
+      "publication_year": 2019,
+      "publication_date": "2019-05-15",
+      "cited_by_count": 45,
+      "authors": [
+        {
+          "display_name": "Jane Smith",
+          "id": "https://openalex.org/A123456789"
+        }
+      ],
+      "primary_location": {
+        "source": {
+          "display_name": "Molecular Ecology",
+          "issn_l": "0962-1083",
+          "type": "journal"
+        }
+      },
+      "is_open_access": true,
+      "open_access_url": "https://doi.org/10.1111/mec.15234"
+    }
+  ],
+  "total_results": 127,
+  "assessment_year": 2016,
+  "mode": "after"
+}
+```
+
+## Use Cases
+
+### New Evidence Discovery
+
+Use `mode=after` to find publications that appeared **after** the last IUCN assessment:
+
+```bash
+curl "https://your-domain.com/api/literature?scientificName=Panthera leo&assessmentYear=2016&mode=after"
+```
+
+This helps identify:
+- New population studies
+- Updated threat assessments
+- Recent conservation actions
+- Novel ecological findings
+
+### Historical Context
+
+Use `mode=before` to see what literature was available **at the time** of assessment:
+
+```bash
+curl "https://your-domain.com/api/literature?scientificName=Panthera leo&assessmentYear=2016&mode=before"
+```
+
+This helps:
+- Understand the evidence base for the current assessment
+- Identify what assessors would have reviewed
+- Compare with newly available literature
+
+## OpenAlex Integration
+
+The API uses [OpenAlex](https://openalex.org), a free and open catalog of scholarly literature with:
+- **250M+ publications** indexed
+- **Real-time updates** as new papers are published
+- **Citation data** to identify influential papers
+- **Open access status** to prioritize freely available research
+
+### Search Strategy
+
+The literature search:
+1. Queries OpenAlex for the scientific name
+2. Filters by publication year relative to assessment date
+3. Ranks by citation count (most influential papers first)
+4. Returns up to the specified limit
+
+<Note>
+Literature search is a supplementary tool for reassessment prioritization. It helps identify species with significant new research since the last IUCN assessment.
+</Note>
+
+## Limitations
+
+- **Name variations**: Only searches exact scientific name. Synonyms must be queried separately
+- **Relevance**: Results may include tangentially related papers (e.g., papers mentioning the species but focused on other topics)
+- **Coverage**: Primarily English-language publications and major journals
+- **Lag time**: New publications may take weeks to appear in OpenAlex
+
+<Warning>
+This is not a comprehensive systematic literature review. It's designed for rapid discovery of potentially relevant new research.
+</Warning>
+
+## Performance
+
+- **Response time**: 1-3 seconds (depends on OpenAlex API)
+- **Rate limiting**: 100 requests per minute
+- **Caching**: Results cached for 1 hour
+- **Timeout**: 10 seconds
+
+<Tip>
+Start with a small limit (5-10 results) to get a quick overview. Increase only if you need more comprehensive coverage.
+</Tip>

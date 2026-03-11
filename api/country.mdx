@@ -1,0 +1,298 @@
+---
+title: Country API
+description: Country-level species occurrence statistics and filtering
+---
+
+## Get Country Statistics
+
+Get occurrence and species counts by country for a taxonomic group.
+
+<CodeGroup>
+```bash GET /api/country/stats
+curl "https://your-domain.com/api/country/stats?taxon=mammalia"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group: `plantae`, `mammalia`, `aves`, `reptilia`, `amphibia`, `fishes`, `invertebrates`, `fungi`, or `all`
+</ParamField>
+
+### Response
+
+<ResponseField name="countryCounts" type="object">
+  Object mapping ISO country codes to occurrence counts
+</ResponseField>
+
+<ResponseField name="speciesCounts" type="object">
+  Object mapping ISO country codes to unique species counts
+</ResponseField>
+
+<ResponseField name="totalCountries" type="number">
+  Total number of countries with occurrence data
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "countryCounts": {
+    "US": 1245678,
+    "GB": 456789,
+    "AU": 345678,
+    "BR": 234567
+  },
+  "speciesCounts": {
+    "US": 3456,
+    "GB": 2345,
+    "AU": 2890,
+    "BR": 4123
+  },
+  "totalCountries": 187
+}
+```
+
+<Note>
+Country statistics are pre-computed from GBIF CSV data and updated periodically. They provide a fast overview of global biodiversity patterns.
+</Note>
+
+## Get Country Species List
+
+Get a paginated list of species with occurrence data for a specific country.
+
+<CodeGroup>
+```bash GET /api/country/[code]/species
+curl "https://your-domain.com/api/country/US/species?taxon=aves&page=1&limit=50"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField path="code" type="string" required>
+  ISO 3166-1 alpha-2 country code (e.g., "US", "GB", "BR")
+</ParamField>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group to filter
+</ParamField>
+
+<ParamField query="page" type="number" default={1}>
+  Page number (1-indexed)
+</ParamField>
+
+<ParamField query="limit" type="number" default={100}>
+  Results per page (maximum: 1000)
+</ParamField>
+
+<ParamField query="minCount" type="number">
+  Minimum occurrence count
+</ParamField>
+
+<ParamField query="maxCount" type="number">
+  Maximum occurrence count
+</ParamField>
+
+<ParamField query="sort" type="string" default="desc">
+  Sort by occurrence count: `asc` (ascending) or `desc` (descending)
+</ParamField>
+
+<ParamField query="redlist" type="string">
+  Filter by Red List category: `EX`, `EW`, `CR`, `EN`, `VU`, `NT`, `LC`, `DD`, or `NE`
+</ParamField>
+
+<ParamField query="basisOfRecord" type="string">
+  Filter by GBIF basis of record type (comma-separated for multiple)
+</ParamField>
+
+<ParamField query="maxUncertainty" type="number">
+  Maximum coordinate uncertainty in meters
+</ParamField>
+
+<ParamField query="dataSource" type="string">
+  Filter by data source: `inaturalist`, `irecord`, or `bsbi`
+</ParamField>
+
+### Response
+
+Same structure as `/api/species` endpoint, but filtered to the specified country.
+
+<ResponseField name="species" type="array">
+  Array of species objects with GBIF occurrence data
+</ResponseField>
+
+<ResponseField name="total" type="number">
+  Total number of species for this country (across all pages)
+</ResponseField>
+
+<ResponseField name="page" type="number">
+  Current page number
+</ResponseField>
+
+<ResponseField name="limit" type="number">
+  Results per page
+</ResponseField>
+
+<ResponseField name="isLiveQuery" type="boolean">
+  Whether this is a live GBIF query (true) or pre-computed data (false)
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "species": [
+    {
+      "speciesKey": 2440447,
+      "scientificName": "Quercus robur",
+      "commonName": "Pedunculate Oak",
+      "occurrenceCount": 45123,
+      "redListCategory": "LC",
+      "family": "Fagaceae"
+    }
+  ],
+  "total": 3456,
+  "page": 1,
+  "limit": 50,
+  "isLiveQuery": false
+}
+```
+
+## Get Country Filter Options
+
+Get available filter options and their counts for a specific country.
+
+<CodeGroup>
+```bash GET /api/country/[code]/filters
+curl "https://your-domain.com/api/country/GB/filters?taxon=plantae"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField path="code" type="string" required>
+  ISO 3166-1 alpha-2 country code
+</ParamField>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group to analyze
+</ParamField>
+
+### Response
+
+<ResponseField name="redListCategories" type="object">
+  Count of species in each Red List category
+  
+  <Expandable title="Category Counts">
+    <ResponseField name="CR" type="number">
+      Critically Endangered species count
+    </ResponseField>
+    
+    <ResponseField name="EN" type="number">
+      Endangered species count
+    </ResponseField>
+    
+    <ResponseField name="VU" type="number">
+      Vulnerable species count
+    </ResponseField>
+    
+    <ResponseField name="NT" type="number">
+      Near Threatened species count
+    </ResponseField>
+    
+    <ResponseField name="LC" type="number">
+      Least Concern species count
+    </ResponseField>
+    
+    <ResponseField name="DD" type="number">
+      Data Deficient species count
+    </ResponseField>
+    
+    <ResponseField name="NE" type="number">
+      Not Evaluated species count
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="basisOfRecord" type="object">
+  Count of occurrences by observation type
+</ResponseField>
+
+<ResponseField name="occurrenceRanges" type="object">
+  Count of species in different occurrence count ranges
+</ResponseField>
+
+<ResponseField name="totalSpecies" type="number">
+  Total species with data for this country
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "redListCategories": {
+    "CR": 23,
+    "EN": 45,
+    "VU": 89,
+    "NT": 123,
+    "LC": 2345,
+    "DD": 156,
+    "NE": 675
+  },
+  "basisOfRecord": {
+    "HUMAN_OBSERVATION": 125678,
+    "PRESERVED_SPECIMEN": 45678,
+    "MACHINE_OBSERVATION": 3456
+  },
+  "occurrenceRanges": {
+    "1": 234,
+    "gt1_lte10": 456,
+    "gt10_lte100": 678,
+    "gt100_lte1000": 345,
+    "gt1000": 123
+  },
+  "totalSpecies": 3456
+}
+```
+
+## Use Cases
+
+<CardGroup cols={2}>
+  <Card title="National Assessments" icon="flag">
+    Analyze species occurrence patterns at the country level
+  </Card>
+  <Card title="Conservation Planning" icon="leaf">
+    Identify priority species for national conservation efforts
+  </Card>
+  <Card title="Data Gaps" icon="magnifying-glass">
+    Find under-documented species in specific regions
+  </Card>
+  <Card title="Reporting" icon="chart-bar">
+    Generate country-level biodiversity statistics
+  </Card>
+</CardGroup>
+
+## Country Codes
+
+Use ISO 3166-1 alpha-2 codes (two-letter codes):
+- **US** - United States
+- **GB** - United Kingdom
+- **BR** - Brazil
+- **AU** - Australia
+- **ZA** - South Africa
+- **CN** - China
+- **IN** - India
+- **MX** - Mexico
+
+See [ISO country codes](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) for a complete list.
+
+## Performance
+
+- **Country stats**: Very fast (&lt;100ms), uses pre-computed data
+- **Species list**: Fast for pre-computed data (&lt;500ms), slower for live queries with filters (2-5s)
+- **Filter options**: Fast (&lt;500ms), uses pre-computed summaries
+- **Caching**: All responses cached for 5 minutes
+
+<Tip>
+Use the filters endpoint first to understand data availability before fetching the full species list.
+</Tip>

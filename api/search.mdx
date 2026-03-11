@@ -1,0 +1,183 @@
+---
+title: Search API
+description: Search for species in GBIF with images and occurrence counts
+---
+
+## Global Species Search
+
+Search for species across GBIF's taxonomy with real-time results.
+
+<CodeGroup>
+```bash GET /api/search
+curl "https://your-domain.com/api/search?q=panthera&taxon=mammalia"
+```
+</CodeGroup>
+
+### Parameters
+
+<ParamField query="q" type="string" required>
+  Search query (minimum 2 characters). Searches scientific names, common names, and synonyms.
+</ParamField>
+
+<ParamField query="taxon" type="string">
+  Filter results to a specific taxonomic group: `plantae`, `mammalia`, `aves`, `reptilia`, `amphibia`, `fishes`, `invertebrates`, `fungi`, or `all`
+</ParamField>
+
+### Response
+
+<ResponseField name="results" type="array">
+  Array of species search results (maximum 20 results)
+  
+  <Expandable title="Result Object">
+    <ResponseField name="key" type="number">
+      GBIF species key (unique identifier)
+    </ResponseField>
+    
+    <ResponseField name="scientificName" type="string">
+      Scientific name
+    </ResponseField>
+    
+    <ResponseField name="vernacularName" type="string | null">
+      Common name in English (if available)
+    </ResponseField>
+    
+    <ResponseField name="rank" type="string">
+      Taxonomic rank (usually "SPECIES")
+    </ResponseField>
+    
+    <ResponseField name="status" type="string">
+      Nomenclatural status (e.g., "ACCEPTED", "SYNONYM")
+    </ResponseField>
+    
+    <ResponseField name="kingdom" type="string">
+      Kingdom name
+    </ResponseField>
+    
+    <ResponseField name="phylum" type="string">
+      Phylum name
+    </ResponseField>
+    
+    <ResponseField name="class" type="string">
+      Class name
+    </ResponseField>
+    
+    <ResponseField name="order" type="string">
+      Order name
+    </ResponseField>
+    
+    <ResponseField name="family" type="string">
+      Family name
+    </ResponseField>
+    
+    <ResponseField name="genus" type="string">
+      Genus name
+    </ResponseField>
+    
+    <ResponseField name="imageUrl" type="string | null">
+      Representative image URL from GBIF (if available)
+    </ResponseField>
+    
+    <ResponseField name="occurrenceCount" type="number">
+      Total number of GBIF occurrence records for this species
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="totalCount" type="number">
+  Total number of matching species (may be more than returned results)
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "results": [
+    {
+      "key": 5219404,
+      "scientificName": "Panthera leo",
+      "vernacularName": "Lion",
+      "rank": "SPECIES",
+      "status": "ACCEPTED",
+      "kingdom": "Animalia",
+      "phylum": "Chordata",
+      "class": "Mammalia",
+      "order": "Carnivora",
+      "family": "Felidae",
+      "genus": "Panthera",
+      "imageUrl": "https://api.gbif.org/v1/image/unsafe/https%3A%2F%2Fstatic.inaturalist.org%2Fphotos%2F123456%2Fmedium.jpg",
+      "occurrenceCount": 45123
+    },
+    {
+      "key": 5219401,
+      "scientificName": "Panthera tigris",
+      "vernacularName": "Tiger",
+      "rank": "SPECIES",
+      "status": "ACCEPTED",
+      "kingdom": "Animalia",
+      "phylum": "Chordata",
+      "class": "Mammalia",
+      "order": "Carnivora",
+      "family": "Felidae",
+      "genus": "Panthera",
+      "imageUrl": "https://api.gbif.org/v1/image/unsafe/https%3A%2F%2Fstatic.inaturalist.org%2Fphotos%2F789012%2Fmedium.jpg",
+      "occurrenceCount": 28934
+    }
+  ],
+  "totalCount": 5
+}
+```
+
+## Search Features
+
+### Fuzzy Matching
+
+The search uses GBIF's fuzzy matching to find species even with:
+- Partial names ("panth" matches "Panthera")
+- Common misspellings
+- Synonym lookups
+- Vernacular name searches
+
+### Image Availability
+
+Results include image URLs when available, sourced from:
+- iNaturalist observations
+- Museum collections
+- Research image repositories
+
+If no image is available, `imageUrl` will be `null`.
+
+### Occurrence Counts
+
+The `occurrenceCount` field shows the total number of GBIF occurrence records, which includes:
+- Human observations (citizen science, research surveys)
+- Preserved specimens (museum collections)
+- Machine observations (camera traps, acoustic sensors)
+- Literature citations
+
+## Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Autocomplete" icon="magnifying-glass">
+    Use for typeahead search with minimum 2 characters
+  </Card>
+  <Card title="Species Lookup" icon="book">
+    Find species by common name or partial scientific name
+  </Card>
+  <Card title="Taxonomy Browse" icon="sitemap">
+    Explore species within specific taxonomic groups
+  </Card>
+  <Card title="Data Availability" icon="database">
+    Check occurrence counts before fetching detailed data
+  </Card>
+</CardGroup>
+
+## Performance
+
+- **Response time**: &lt;500ms for most queries
+- **Result limit**: Maximum 20 results per query
+- **Minimum query length**: 2 characters
+- **Caching**: Results cached for 5 minutes
+
+<Tip>
+For best performance, filter by taxon when possible. This reduces the search space and improves accuracy.
+</Tip>
