@@ -1,0 +1,116 @@
+{
+  "projectType": "saas",
+  "projectName": "Red List Dashboard",
+  "projectDescription": "A web application for visualizing IUCN Red List assessment coverage and prioritization, integrated with GBIF occurrence records to identify species needing reassessment.",
+  "theme": "palm",
+  "primaryColor": "#16a34a",
+  "lightColor": "#22c55e",
+  "darkColor": "#15803d",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/taxa-summary",
+              "features/interactive-filters",
+              "features/species-table",
+              "features/occurrence-mapping",
+              "features/gbif-integration"
+            ]
+          },
+          {
+            "group": "Data & Methodology",
+            "pages": [
+              "data/red-list-data",
+              "data/gbif-integration",
+              "data/prioritization-algorithm",
+              "data/trend-analysis"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/installation",
+              "guides/data-scripts",
+              "guides/configuration",
+              "guides/deployment"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API Endpoints",
+            "pages": [
+              "api/overview",
+              "api/redlist",
+              "api/occurrences",
+              "api/species",
+              "api/cites"
+            ]
+          },
+          {
+            "group": "Libraries",
+            "pages": [
+              "api/prioritization",
+              "api/trend-analysis",
+              "api/data-utils"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Components",
+        "groups": [
+          {
+            "group": "React Components",
+            "pages": [
+              "components/overview",
+              "components/red-list-view",
+              "components/occurrence-map",
+              "components/charts",
+              "components/assessment-assistant"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Interactive taxa summary with drill-down filtering by taxonomic groups",
+    "Multi-dimensional filter charts for IUCN categories, assessment age, and reassessment history",
+    "GBIF occurrence integration showing records at assessment vs new observations since",
+    "Species prioritization algorithm scoring reassessment urgency based on staleness, new data, and threat category",
+    "Trend analysis detecting potential uplisting, recovery, or data availability signals",
+    "Interactive Leaflet maps with occurrence point clustering and iNaturalist photo integration",
+    "Literature search integration for discovering new research since last assessment",
+    "CITES trade data visualization and country-level filtering",
+    "Assessment assistant providing automated reassessment recommendations"
+  ],
+  "publicApiSurface": [
+    "GET /api/redlist/[taxon]/stats - Red List statistics by taxon",
+    "GET /api/redlist/[taxon]/species - Species data with GBIF integration",
+    "GET /api/occurrences/[taxonId] - GBIF occurrence records for species",
+    "GET /api/species/[taxonId]/images - iNaturalist images for species",
+    "GET /api/cites - CITES trade summary data",
+    "GET /api/cites/trade - CITES trade flow data",
+    "GET /api/literature/[taxonId] - Literature search results",
+    "GET /api/search - Global species search",
+    "computePriority() - Calculate species prioritization score",
+    "analyzeObservationTrend() - Detect observation pattern trends",
+    "useFilterParams() - URL state management for filters"
+  ]
+}
