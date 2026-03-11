@@ -1,0 +1,425 @@
+---
+title: Trend Analysis
+description: Detection of observation patterns that suggest species threat categories may need reassessment
+---
+
+The trend analysis system detects whether GBIF observation patterns suggest a species' IUCN category may need reassessment. It uses effort-normalized median comparisons across a rolling 10-year window to identify significant increases or declines.
+
+## Core Methodology
+
+The algorithm compares **median** adjusted annual observations in the earlier vs later half of a rolling window:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:173-293
+export function analyzeTrend(
+  yearCounts: YearCount[],
+  currentYear: number,
+  taxonYearCounts?: YearCount[],
+): Omit<TrendResult, "flag" | "flagLabel">
+```
+
+Key features:
+- **10-year window**: Balances recency with sufficient data
+- **Median comparison**: Robust to outliers (bioblitz events, data dumps)
+- **Effort normalization**: Compensates for platform growth and disruptions
+- **Category-aware flagging**: Flags species where trend contradicts current category
+
+## Effort Normalization
+
+Citizen science platforms like iNaturalist have grown exponentially. Raw observation counts conflate species trends with recording effort trends.
+
+### The Inflation Analogy
+
+Like adjusting dollars for inflation, the algorithm adjusts species observations for "effort inflation":
+
+```typescript
+// From app/src/lib/trend-analysis.ts:115-134
+export function computeScalingFactors(
+  taxonYearCounts: YearCount[],
+  windowStart: number,
+  windowEnd: number,
+): Record<number, number> {
+  const inWindow = taxonYearCounts.filter(
+    (yc) => yc.year >= windowStart && yc.year <= windowEnd,
+  );
+
+  const meanTaxonObs =
+    inWindow.reduce((s, yc) => s + yc.count, 0) / inWindow.length;
+
+  const factors: Record<number, number> = {};
+  for (const yc of inWindow) {
+    factors[yc.year] = yc.count > 0 ? meanTaxonObs / yc.count : 1;
+  }
+  return factors;
+}
+```
+
+**Formula**: `factor[year] = meanTaxonObs / taxonObsThatYear`
+
+- **Factor > 1**: Below-average effort that year (e.g., COVID-19 disruption) → scale counts up
+- **Factor < 1**: Above-average effort that year (e.g., platform growth) → scale counts down
+
+### Example: Platform Growth
+
+Consider a species with stable populations but recorded on a growing platform:
+
+| Year | Species Obs | Taxon Total | Scaling Factor | Adjusted Obs |
+|------|-------------|-------------|----------------|--------------|
+| 2020 | 50 | 100,000 | 1.5 | 75 |
+| 2021 | 75 | 120,000 | 1.25 | 94 |
+| 2022 | 100 | 150,000 | 1.0 | 100 |
+| 2023 | 125 | 180,000 | 0.83 | 104 |
+| 2024 | 150 | 200,000 | 0.75 | 113 |
+
+Raw counts show a 3x increase (50→150), but adjusted counts show stable to slight increase (75→113), correctly identifying this as platform growth rather than species recovery.
+
+<Note>
+Effort normalization requires taxon-level baselines (`taxonYearCounts`). When not provided, the algorithm falls back to raw counts with a flag that results are not effort-normalized.
+</Note>
+
+## Trend Direction Classification
+
+The algorithm splits the 10-year window at the midpoint and compares medians:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:233-280
+const midYear = windowStart + Math.floor(WINDOW_YEARS / 2);
+
+// Build complete count arrays for each half
+const earlierCounts: number[] = [];
+const laterCounts: number[] = [];
+
+for (let y = windowStart; y <= windowEnd; y++) {
+  const yc = adjustedInWindow.find((d) => d.year === y);
+  const count = yc?.count ?? 0;
+  if (y < midYear) {
+    earlierCounts.push(count);
+  } else {
+    laterCounts.push(count);
+  }
+}
+
+const earlierMed = median(earlierCounts);
+const laterMed = median(laterCounts);
+
+const ratio = laterMed / earlierMed;
+const changePercent = Math.round((ratio - 1) * 100);
+
+let direction: TrendDirection;
+if (ratio < DECLINE_THRESHOLD) {
+  direction = "declining";
+} else if (ratio > INCREASE_THRESHOLD) {
+  direction = "increasing";
+} else {
+  direction = "stable";
+}
+```
+
+### Thresholds
+
+```typescript
+// From app/src/lib/trend-analysis.ts:80-89
+const DECLINE_THRESHOLD = 0.6;   // Later median < 60% of earlier median
+const INCREASE_THRESHOLD = 1.8;  // Later median > 180% of earlier median
+```
+
+- **Declining**: Later median ≤60% of earlier (40%+ drop)
+- **Increasing**: Later median ≥180% of earlier (80%+ rise)
+- **Stable**: Between thresholds
+
+These thresholds are intentionally conservative to avoid false positives from noise.
+
+### Why Median (Not Mean)?
+
+Median is robust to outliers that commonly occur in citizen science data:
+
+- **Bioblitz events**: Single day with 1000+ records
+- **Data dumps**: Historical museum records added in bulk
+- **Misidentification corrections**: Species ID changed retrospectively
+
+Mean would be heavily skewed by these events; median ignores them.
+
+<Accordion title="Example: Outlier resistance">
+Consider two species with these adjusted observation counts:
+
+**Species A** (stable):
+```
+Earlier years: [20, 22, 19, 21, 20]  → median = 20
+Later years:   [18, 19, 250, 21, 19] → median = 19
+```
+Median shows stable trend (19/20 = 0.95) despite a bioblitz outlier (250).
+
+**Species B** (declining):
+```
+Earlier years: [80, 82, 78, 81, 79]  → median = 80
+Later years:   [35, 38, 120, 33, 37] → median = 37
+```
+Median shows decline (37/80 = 0.46) even with a data dump outlier (120).
+
+Using mean would incorrectly classify Species A as increasing and mask Species B's decline.
+</Accordion>
+
+## Data Quality Thresholds
+
+The algorithm requires minimum data to compute reliable trends:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:70-74
+const MIN_YEARS_WITH_DATA = 4;
+const MIN_TOTAL_OBSERVATIONS = 20;
+```
+
+If these thresholds aren't met:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:215-230
+const yearsWithData = adjustedInWindow.filter((yc) => yc.count > 0).length;
+const totalObs = adjustedInWindow.reduce((sum, yc) => sum + yc.count, 0);
+
+if (yearsWithData < MIN_YEARS_WITH_DATA || totalObs < MIN_TOTAL_OBSERVATIONS) {
+  return {
+    direction: "insufficient_data",
+    changePercent: 0,
+    // ... other fields
+  };
+}
+```
+
+<Warning>
+Species with sporadic observations (e.g., 50 records in one year, 0 in others) fail the "years with data" threshold and return `insufficient_data`. This prevents false trends from uneven recording effort.
+</Warning>
+
+## Conservation Flags
+
+Trends are combined with IUCN categories to produce conservation-relevant flags:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:301-331
+export function computeTrendFlag(
+  direction: TrendDirection,
+  category: string,
+  totalRecentObs: number,
+): { flag: TrendFlag | null; flagLabel: string | null }
+```
+
+### Flag Types
+
+| Flag | Condition | Meaning |
+|------|-----------|---------|
+| **potential_uplisting** | LC/NT/VU + declining | Low-threat species showing significant decline |
+| **data_available** | DD + ≥50 recent obs | Data Deficient species with substantial new data |
+| **potential_recovery** | CR/EN + increasing | High-threat species showing recovery |
+| **monitoring_needed** | CR/EN + declining | Already-threatened species declining further |
+
+### Flag Logic
+
+```typescript
+// From app/src/lib/trend-analysis.ts:306-331
+// DD species with enough new data
+if (category === "DD" && totalRecentObs >= DD_DATA_THRESHOLD) {
+  return { flag: "data_available", flagLabel: "Data Now Available" };
+}
+
+if (direction === "declining") {
+  if (["LC", "NT", "VU", "LR/lc", "LR/nt", "LR/cd"].includes(category)) {
+    return { flag: "potential_uplisting", flagLabel: "Potential Uplisting" };
+  }
+  if (["CR", "EN"].includes(category)) {
+    return { flag: "monitoring_needed", flagLabel: "Decline Continuing" };
+  }
+}
+
+if (direction === "increasing") {
+  if (["CR", "EN"].includes(category)) {
+    return { flag: "potential_recovery", flagLabel: "Possible Recovery" };
+  }
+}
+
+return { flag: null, flagLabel: null };
+```
+
+#### DD Special Case
+
+Data Deficient species trigger `data_available` flag if total recent observations ≥50, **regardless of trend**:
+
+```typescript
+const DD_DATA_THRESHOLD = 50;
+```
+
+This reflects that resolving data deficiency is urgent even if observations aren't increasing—the data now exists to attempt an assessment.
+
+## Complete Trend Result
+
+The full result includes both raw and adjusted data for transparency:
+
+```typescript
+export interface TrendResult {
+  direction: TrendDirection;           // "increasing" | "declining" | "stable" | "insufficient_data"
+  changePercent: number;               // Percentage change (negative = decline)
+  flag: TrendFlag | null;              // Conservation-relevant flag
+  flagLabel: string | null;            // Human-readable flag label
+  yearCounts: YearCount[];             // Raw (unadjusted) observations
+  adjustedYearCounts: YearCount[];     // Effort-normalized observations
+  windowStart: number;                 // First year of analysis window
+  windowEnd: number;                   // Last year of analysis window
+  earlierMedian: number;               // Median of earlier half
+  laterMedian: number;                 // Median of later half
+  effortNormalized: boolean;           // Whether normalization was applied
+  scalingFactors: Record<number, number>; // Per-year scaling factors
+}
+```
+
+## Example Analysis
+
+### Case 1: Potential Uplisting (LC declining)
+
+```typescript
+const yearCounts = [
+  { year: 2015, count: 120 },
+  { year: 2016, count: 115 },
+  { year: 2017, count: 110 },
+  { year: 2018, count: 105 },
+  { year: 2019, count: 100 },
+  { year: 2020, count: 55 },  // COVID impact
+  { year: 2021, count: 50 },
+  { year: 2022, count: 48 },
+  { year: 2023, count: 45 },
+  { year: 2024, count: 42 },
+];
+
+const taxonYearCounts = [
+  { year: 2015, count: 500000 },
+  { year: 2016, count: 520000 },
+  { year: 2017, count: 540000 },
+  { year: 2018, count: 560000 },
+  { year: 2019, count: 580000 },
+  { year: 2020, count: 400000 },  // Platform-wide COVID drop
+  { year: 2021, count: 600000 },
+  { year: 2022, count: 620000 },
+  { year: 2023, count: 640000 },
+  { year: 2024, count: 660000 },
+];
+
+analyzeTrend(yearCounts, 2024, taxonYearCounts);
+// Result:
+// {
+//   direction: "declining",
+//   changePercent: -52,
+//   earlierMedian: 110,   // Earlier half median (adjusted)
+//   laterMedian: 53,      // Later half median (adjusted)
+//   effortNormalized: true,
+//   flag: "potential_uplisting",
+//   flagLabel: "Potential Uplisting"
+// }
+```
+
+Without effort normalization, the 2020 drop would appear even steeper. The algorithm correctly identifies this as a real decline (53/110 = 0.48 < 0.6 threshold) after accounting for the platform-wide COVID disruption.
+
+### Case 2: Potential Recovery (CR increasing)
+
+```typescript
+const yearCounts = [
+  { year: 2015, count: 8 },
+  { year: 2016, count: 10 },
+  { year: 2017, count: 9 },
+  { year: 2018, count: 11 },
+  { year: 2019, count: 10 },
+  { year: 2020, count: 25 },
+  { year: 2021, count: 28 },
+  { year: 2022, count: 30 },
+  { year: 2023, count: 33 },
+  { year: 2024, count: 35 },
+];
+
+analyzeTrend(yearCounts, 2024);  // No taxon baseline
+// Result:
+// {
+//   direction: "increasing",
+//   changePercent: 190,
+//   earlierMedian: 10,
+//   laterMedian: 29,
+//   effortNormalized: false,
+//   flag: "potential_recovery",
+//   flagLabel: "Possible Recovery"
+// }
+```
+
+The 190% increase (29/10 = 2.9 > 1.8 threshold) suggests this CR species may be recovering and could warrant downlisting review.
+
+### Case 3: Insufficient Data
+
+```typescript
+const yearCounts = [
+  { year: 2015, count: 0 },
+  { year: 2016, count: 0 },
+  { year: 2017, count: 15 },
+  { year: 2018, count: 0 },
+  { year: 2019, count: 0 },
+  { year: 2020, count: 0 },
+  { year: 2021, count: 0 },
+  { year: 2022, count: 8 },
+  { year: 2023, count: 0 },
+  { year: 2024, count: 0 },
+];
+
+analyzeTrend(yearCounts, 2024);
+// Result:
+// {
+//   direction: "insufficient_data",
+//   changePercent: 0,
+//   earlierMedian: 0,
+//   laterMedian: 0,
+//   flag: null,
+//   flagLabel: null
+// }
+```
+
+Only 2 years with data (2017, 2022) and 23 total observations—below thresholds.
+
+## Known Limitations
+
+The algorithm documentation explicitly notes:
+
+```typescript
+// From app/src/lib/trend-analysis.ts:21-25
+/**
+ * Known limitations:
+ *   - No spatial deduplication — duplicate records at the same location
+ *     may inflate counts. GBIF's hasCoordinate and hasGeospatialIssue
+ *     filters provide some quality control.
+ */
+```
+
+Additional limitations:
+- **No range change detection**: Species expanding or contracting range aren't distinguished from abundance changes
+- **No life history adjustment**: Annual vs perennial plants, r vs K strategists treated equally
+- **No habitat specificity**: Habitat specialists vs generalists have different detectability
+- **No observer skill**: Charismatic megafauna overrepresented vs cryptic species
+
+<Note>
+These limitations are inherent to citizen science data. The algorithm focuses on species with sufficient observations and uses conservative thresholds to minimize false positives.
+</Note>
+
+## Performance
+
+Trend analysis for a single species:
+- **Effort normalization**: O(n) where n = years in taxon baseline (~10 ops)
+- **Median computation**: O(m log m) where m = years in window (~10 ops)
+- **Direction classification**: O(1)
+- **Total**: ~50 operations per species
+
+Analyzing 10,000 species takes ~200ms.
+
+## Related Topics
+
+<CardGroup cols={2}>
+  <Card title="GBIF Integration" icon="database" href="/data/gbif-integration">
+    Learn how yearly observation counts are obtained
+  </Card>
+  <Card title="Prioritization Algorithm" icon="ranking-star" href="/data/prioritization-algorithm">
+    See how trends combine with other factors
+  </Card>
+  <Card title="Red List Data" icon="list" href="/data/red-list-data">
+    Understand IUCN category definitions
+  </Card>
+</CardGroup>

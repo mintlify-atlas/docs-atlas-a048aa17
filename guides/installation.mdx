@@ -1,0 +1,128 @@
+---
+title: Installation
+description: Set up the Red List Dashboard on your local machine
+---
+
+The Red List Dashboard is a Next.js 16 application that visualizes IUCN Red List assessment coverage integrated with GBIF occurrence records.
+
+## Prerequisites
+
+Before installing, ensure you have the following:
+
+- **Node.js** 20 or later
+- **npm**, **yarn**, or **pnpm** package manager
+- **IUCN Red List API Key** (obtain from [IUCN Red List API](https://apiv3.iucnredlist.org/api/v3/token))
+
+## Quick Start
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the Red List Dashboard repository to your local machine:
+
+    ```bash
+    git clone <repository-url>
+    cd red-list-dashboard
+    ```
+  </Step>
+
+  <Step title="Navigate to the app directory">
+    The Next.js application is located in the `app` subdirectory:
+
+    ```bash
+    cd app
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    Install the required Node.js packages using your preferred package manager:
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      ```
+
+      ```bash yarn
+      yarn install
+      ```
+
+      ```bash pnpm
+      pnpm install
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Configure environment variables">
+    Create a `.env.local` file in the `app` directory with your IUCN Red List API key:
+
+    ```bash
+    echo "RED_LIST_API_KEY=your_iucn_api_key_here" > .env.local
+    ```
+
+    Replace `your_iucn_api_key_here` with your actual API key from IUCN.
+  </Step>
+
+  <Step title="Start the development server">
+    Run the development server:
+
+    <CodeGroup>
+      ```bash npm
+      npm run dev
+      ```
+
+      ```bash yarn
+      yarn dev
+      ```
+
+      ```bash pnpm
+      pnpm dev
+      ```
+    </CodeGroup>
+
+    The application will be available at [http://localhost:3000](http://localhost:3000).
+  </Step>
+</Steps>
+
+## Technology Stack
+
+The Red List Dashboard is built with modern web technologies:
+
+| Technology | Purpose |
+|------------|---------|
+| **Next.js 16** | React framework with App Router |
+| **React 19** | UI component library |
+| **TypeScript** | Type-safe development |
+| **Tailwind CSS** | Utility-first styling |
+| **Recharts** | Interactive chart visualizations |
+| **React-Leaflet** | Map integration with OpenStreetMap |
+| **SWR** | Data fetching and caching |
+| **next-themes** | Dark mode support |
+
+## Verify Installation
+
+After starting the development server, you should see:
+
+1. **Taxa Summary Table** - Overview of 8 taxonomic groups
+2. **Interactive Filter Charts** - Category distribution, years since assessment, and assessment count
+3. **Species Table** - Searchable list of species with IUCN and GBIF data
+
+If you encounter any issues, ensure:
+
+- All dependencies installed successfully
+- Your IUCN API key is valid and correctly set in `.env.local`
+- Port 3000 is available (or specify a different port with `PORT=3001 npm run dev`)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Data Scripts" icon="database" href="/guides/data-scripts">
+    Learn how to fetch and process IUCN Red List and GBIF data
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/guides/configuration">
+    Customize environment variables and taxa configuration
+  </Card>
+  
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy your dashboard to Vercel or other platforms
+  </Card>
+</CardGroup>

@@ -1,0 +1,185 @@
+---
+title: Taxa Summary Table
+description: Explore conservation coverage and assessment status across all major taxonomic groups
+icon: table-columns
+---
+
+The Taxa Summary table provides a high-level overview of IUCN Red List assessment coverage across major taxonomic groups, helping you identify conservation data gaps and prioritize research efforts.
+
+## Overview
+
+The summary table displays key metrics for each taxonomic group:
+
+- **All Species**: Aggregated totals across all taxa
+- **Mammals, Birds, Reptiles, Amphibians, Fishes**: Vertebrate groups
+- **Invertebrates**: Insects, arachnids, mollusks, crustaceans, and corals
+- **Plants**: Vascular plants and bryophytes
+- **Fungi**: Ascomycetes and basidiomycetes
+
+## Key Metrics
+
+<Steps>
+
+### Estimated Described Species
+
+The total number of formally described species in each taxon, based on IUCN Red List Table 1a (2025-2). This represents our current scientific knowledge of biodiversity.
+
+<Info>
+Hover over the info icon next to "Est. # Described" to view the source citation.
+</Info>
+
+### Assessment Coverage
+
+- **# Assessed**: Total species with IUCN Red List assessments
+- **% Assessed**: Percentage of described species evaluated
+- **# Outdated (10+Y)**: Assessments older than 10 years
+- **% Outdated**: Percentage of assessments needing updates
+
+<Note>
+Color-coded bars indicate assessment health:
+- **Green**: ≥50% assessed (strong coverage)
+- **Yellow**: 20-49% assessed (moderate coverage)
+- **Red**: &lt;20% assessed (data gaps)
+</Note>
+
+### Risk Category Breakdown
+
+A stacked horizontal bar showing the distribution of species across IUCN categories:
+
+- **EX** (Extinct) - Black
+- **EW** (Extinct in Wild) - Dark purple
+- **CR** (Critically Endangered) - Red
+- **EN** (Endangered) - Orange
+- **VU** (Vulnerable) - Yellow
+- **NT** (Near Threatened) - Light green
+- **LC** (Least Concern) - Green
+- **DD** (Data Deficient) - Gray
+
+<Tip>
+Hover over each segment to see the exact count and percentage for that category.
+</Tip>
+
+### GBIF Observation Data
+
+For taxa with occurrence data available:
+
+- **# on GBIF**: Species with georeferenced observations
+- **Total Obs**: Combined observation count
+- **Mean/Median Obs**: Average observations per species
+- **Obs Distribution**: Histogram showing species counts by observation bins (1, 2-10, 11-100, etc.)
+
+</Steps>
+
+## Interactive Features
+
+### Filtering by Taxon
+
+Click any taxon row to filter the entire dashboard to that group. This updates:
+
+- Risk category charts
+- Years-since-assessment charts
+- Country distribution maps
+- Species table
+
+<CardGroup cols={2}>
+  <Card title="Single Selection" icon="hand-pointer">
+    **Click** a taxon row to view only that group. Click again to deselect.
+  </Card>
+  
+  <Card title="Multi-Selection" icon="keyboard">
+    **Cmd/Ctrl+Click** to select multiple taxa for comparison.
+  </Card>
+</CardGroup>
+
+### Column Visibility
+
+Use the settings icon (⚙️) next to "Taxon" to customize which columns appear:
+
+1. **Focus presets**: Quick toggle between "Red List" and "GBIF" views
+2. **Individual columns**: Check/uncheck specific metrics
+
+<Note>
+The taxa summary table automatically collapses to show only selected taxa when you have active selections. Hold **Cmd/Ctrl** to temporarily expand and view all taxa.
+</Note>
+
+## Use Cases
+
+### Finding Data Gaps
+
+**Question**: Which taxonomic groups need more assessment attention?
+
+Look for taxa with:
+- Low **% Assessed** (red bars)
+- High **# Outdated** counts
+- Large gaps between estimated and assessed species
+
+**Example**: Invertebrates show 1.5M estimated species but only ~20K assessed, indicating a major knowledge gap.
+
+### Prioritizing Updates
+
+**Question**: Where are reassessments most urgently needed?
+
+Sort by **% Outdated** to find groups with the most aging assessments. Amphibians and birds often have high reassessment needs due to rapid habitat change.
+
+### Comparing Observation Coverage
+
+**Question**: Which taxa have the best occurrence data for distribution modeling?
+
+Switch to **GBIF focus** mode and compare:
+- **Mean Obs**: Higher values indicate better-documented species
+- **Obs Distribution**: Right-skewed distributions show a few well-studied flagship species vs. uniform distributions indicate broader coverage
+
+<Tip>
+Birds typically show the highest observation counts due to eBird and iNaturalist contributions, while fungi and invertebrates often have sparse occurrence data.
+</Tip>
+
+## Reading the Data
+
+### Assessment Age Indicators
+
+Assessments older than 10 years may not reflect current extinction risk due to:
+
+- Habitat loss or restoration since assessment
+- Climate change impacts
+- New population data from monitoring programs
+- Taxonomic revisions
+
+<Info>
+The IUCN recommends reassessing threatened species every 10 years, with more frequent updates for rapidly changing systems.
+</Info>
+
+### GBIF Coverage Patterns
+
+The observation distribution histogram reveals data biases:
+
+- **Left-skewed** (many species with 1-10 obs): Data-deficient taxa needing survey effort
+- **Right-skewed** (many species with 10K+ obs): Well-monitored groups like birds and butterflies
+- **Bimodal**: Mix of flagship species (high obs) and rare/cryptic species (low obs)
+
+## Technical Details
+
+### Data Sources
+
+- **Estimated species counts**: IUCN Red List Table 1a (2025-2)
+- **Assessment data**: IUCN Red List API (comprehensive species export)
+- **GBIF observations**: Pre-computed from GBIF occurrence API (georeferenced records only)
+
+### Update Frequency
+
+- Taxa summary statistics are computed daily from the latest IUCN data
+- GBIF observation counts are refreshed weekly
+- Assessment dates are tracked to the day for precise age calculations
+
+### Calculation Methods
+
+**Assessment age** is computed as:
+```
+Current Year - Assessment Publication Year
+```
+
+**Observation stats** include only georeferenced records:
+```
+hasCoordinate=true AND hasGeospatialIssue=false
+```
+
+This excludes museum specimens without GPS data and records with coordinate quality issues.

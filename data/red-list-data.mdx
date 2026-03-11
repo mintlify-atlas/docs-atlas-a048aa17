@@ -1,0 +1,212 @@
+---
+title: Red List Data
+description: Understanding the IUCN Red List data structure and integration in the dashboard
+---
+
+The Red List Dashboard integrates species assessment data from the [IUCN Red List of Threatened Species](https://www.iucnredlist.org/) to provide comprehensive conservation status information across major taxonomic groups.
+
+## Data Structure
+
+Each species in the Red List dataset contains:
+
+```typescript
+interface Species {
+  sis_taxon_id: number;              // IUCN Species Information System ID
+  assessment_id: number;             // Current assessment ID
+  scientific_name: string;           // Canonical scientific name
+  common_name?: string | null;       // Vernacular name
+  family: string | null;             // Taxonomic family
+  category: string;                  // IUCN threat category
+  assessment_date: string | null;    // Date of current assessment
+  year_published: string;            // Year published
+  url: string;                       // IUCN Red List page URL
+  population_trend: string | null;   // Declining, Stable, Increasing, Unknown
+  countries: string[];               // Countries of occurrence
+  assessment_count: number;          // Total number of assessments
+  previous_assessments: PreviousAssessment[];
+}
+```
+
+## IUCN Categories
+
+The dashboard uses the standard IUCN Red List categories:
+
+| Code | Category | Description |
+|------|----------|-------------|
+| `EX` | Extinct | No known individuals remaining |
+| `EW` | Extinct in the Wild | Only survives in captivity |
+| `CR` | Critically Endangered | Extremely high risk of extinction |
+| `EN` | Endangered | High risk of extinction |
+| `VU` | Vulnerable | High risk of endangerment |
+| `NT` | Near Threatened | Likely to become threatened soon |
+| `LC` | Least Concern | Lowest risk |
+| `DD` | Data Deficient | Insufficient data for assessment |
+| `NE` | Not Evaluated | Not yet assessed |
+
+<Note>
+Category colors follow the official IUCN Red List color scheme for consistency with the global standard.
+</Note>
+
+## Taxonomic Coverage
+
+The dashboard covers nine major taxonomic groups based on IUCN Red List Table 1a (version 2025-2):
+
+```typescript
+// Example: Taxa configuration
+const TAXA: TaxonConfig[] = [
+  {
+    id: "mammalia",
+    name: "Mammals",
+    apiEndpoint: "class/Mammalia",
+    estimatedDescribed: 6819,
+    dataFile: "redlist-mammalia.json",
+    gbifDataFile: "gbif-mammalia.csv",
+    gbifKingdomKey: 1,
+    gbifClassKey: 359
+  },
+  // ... other taxa
+];
+```
+
+Coverage includes:
+- **Mammals** (6,819 described species)
+- **Birds** (11,185 described species)
+- **Reptiles** (12,502 described species)
+- **Amphibians** (8,918 described species)
+- **Fishes** (37,288 described species)
+- **Invertebrates** (1,508,442 described species)
+- **Plants** (426,132 described species)
+- **Fungi** (162,653 described species)
+
+## Data Enrichment with GBIF
+
+Red List species are enriched with observation data from GBIF (Global Biodiversity Information Facility):
+
+```typescript
+interface EnrichedSpecies extends Species {
+  gbif_species_key?: number;                          // GBIF backbone taxonomy key
+  gbif_occurrence_count?: number;                     // Total GBIF observations
+  gbif_observations_after_assessment_year?: number;   // Observations since assessment
+}
+```
+
+This enrichment enables:
+- **Observation counts** for species without recent assessments
+- **Temporal analysis** of new data since the last assessment
+- **Priority scoring** based on data availability
+
+<Accordion title="How GBIF data is matched to Red List species">
+The dashboard matches Red List species to GBIF using scientific names:
+
+1. Load Red List species with scientific names
+2. Load GBIF CSV data (pre-computed species observation counts)
+3. Normalize both names (lowercase, trim whitespace)
+4. Match and enrich Red List records with GBIF keys and counts
+
+```typescript
+// From app/src/api/redlist/species/route.ts:376-388
+const gbifLookup = loadGbifCsvLookup(taxonId);
+const enriched = gbifLookup.size > 0
+  ? filtered.map(s => {
+      const row = gbifLookup.get(s.scientific_name.toLowerCase().trim());
+      if (!row) return s;
+      return {
+        ...s,
+        gbif_species_key: row.speciesKey,
+        gbif_occurrence_count: row.observationsTotal,
+        gbif_observations_after_assessment_year: row.observationsAfterAssessment,
+      };
+    })
+  : filtered;
+```
+</Accordion>
+
+## Not Evaluated (NE) Species
+
+Species marked as `NE` (Not Evaluated) are sourced entirely from GBIF data:
+
+```typescript
+// From app/src/api/redlist/species/route.ts:273-332
+if (category === "NE") {
+  // Build set of Red List scientific names
+  const redListNames = new Set(
+    data.species.map((s) => s.scientific_name.toLowerCase().trim())
+  );
+
+  // Read GBIF CSV and filter out species already in Red List
+  const neSpecies = gbifRecords.filter(
+    record => !redListNames.has(record.scientific_name.toLowerCase())
+  );
+}
+```
+
+<Warning>
+NE species have no IUCN assessment and rely solely on GBIF occurrence data. They represent the assessment gap between described species and evaluated species.
+</Warning>
+
+## Data Caching Strategy
+
+The API implements a multi-tier caching strategy:
+
+1. **In-memory cache**: Parsed JSON/CSV files cached for 1 hour
+2. **HTTP cache headers**: `Cache-Control: public, max-age=3600, s-maxage=3600`
+3. **Lazy loading**: Data files loaded on first request per taxon
+
+```typescript
+// From app/src/api/redlist/species/route.ts:48-49
+const cachedData: Map<string, PrecomputedData | null> = new Map();
+const CACHE_RELOAD_INTERVAL = 60 * 60 * 1000; // 1 hour
+```
+
+## Data Files
+
+Pre-computed data is stored in the `/data` directory:
+
+- **Red List JSON**: `redlist-{taxon}.json` - Full species assessments
+- **GBIF CSV**: `gbif-{taxon}.csv` - Observation counts per species
+
+The GBIF CSV format:
+```csv
+species_key,observations_total,scientific_name,common_name,observations_after_assessment_year
+2440341,18450,Panthera leo,Lion,3240
+```
+
+## API Endpoints
+
+### Get Species List
+
+```http
+GET /api/redlist/species?taxon={taxonId}&category={category}
+```
+
+Query parameters:
+- `taxon`: Taxonomic group ID (e.g., `mammalia`, `aves`, `plantae`)
+- `category`: Filter by IUCN category (e.g., `CR`, `EN`, `DD`, `NE`)
+- `search`: Search by scientific or common name
+
+Response includes:
+- Species array with GBIF enrichment
+- Metadata (total species, fetch timestamp, category breakdown)
+- Taxon configuration
+
+### Get Available Taxa
+
+```http
+GET /api/redlist/species?list=taxa
+```
+
+Returns all configured taxa with availability status and species counts.
+
+## Related Topics
+
+<CardGroup cols={2}>
+  <Card title="GBIF Integration" icon="database" href="/data/gbif-integration">
+    Learn how GBIF observation data is queried and processed
+  </Card>
+  <Card title="Prioritization Algorithm" icon="ranking-star" href="/data/prioritization-algorithm">
+    Understand how species are scored for reassessment priority
+  </Card>
+  <Card title="Trend Analysis" icon="chart-line" href="/data/trend-analysis">
+    Explore observation trend detection methods
+  </Card>
+</CardGroup>

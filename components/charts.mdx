@@ -1,0 +1,254 @@
+---
+title: "Charts"
+description: "Interactive filter charts for species data visualization"
+---
+
+The dashboard uses custom bar charts built with Recharts for interactive filtering. Charts support single-select, multi-select, and cross-filtering.
+
+## FilterBarChart
+
+Main chart component used for category, year range, and GBIF observation filters.
+
+### Usage
+
+```tsx
+import FilterBarChart from "@/components/redlist/FilterBarChart";
+
+export default function MyChart() {
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+  
+  const data = [
+    { code: "CR", count: 1234, color: "#dc2626", label: "1,234 (15.2%)" },
+    { code: "EN", count: 2345, color: "#ea580c", label: "2,345 (28.9%)" },
+    { code: "VU", count: 3456, color: "#ca8a04", label: "3,456 (42.6%)" },
+  ];
+  
+  const handleBarClick = (data: { payload?: { code?: string } }, event: React.MouseEvent) => {
+    const code = data.payload?.code;
+    if (!code) return;
+    
+    const isMultiSelect = event.metaKey || event.ctrlKey;
+    if (isMultiSelect) {
+      setSelectedItems(prev => {
+        const next = new Set(prev);
+        if (next.has(code)) next.delete(code);
+        else next.add(code);
+        return next;
+      });
+    } else {
+      setSelectedItems(new Set([code]));
+    }
+  };
+  
+  return (
+    <FilterBarChart
+      data={data}
+      dataKey="code"
+      selectedItems={selectedItems}
+      onBarClick={handleBarClick}
+    />
+  );
+}
+```
+
+### Props
+
+<ParamField path="data" type="Array<ChartDataItem>" required>
+  Array of chart data items
+  
+  <Expandable title="ChartDataItem properties">
+    <ResponseField name="code" type="string">
+      Category code (for category charts)
+    </ResponseField>
+    <ResponseField name="shortRange" type="string">
+      Short range label (for year/obs charts)
+    </ResponseField>
+    <ResponseField name="range" type="string">
+      Full range string (e.g., "0-1 years")
+    </ResponseField>
+    <ResponseField name="count" type="number" required>
+      Number of species in this bar
+    </ResponseField>
+    <ResponseField name="label" type="string" required>
+      Display label (shown to the right of bar)
+    </ResponseField>
+    <ResponseField name="color" type="string">
+      Bar color (hex code)
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="dataKey" type="'code' | 'shortRange'" required>
+  Which property to use for the Y-axis labels
+</ParamField>
+
+<ParamField path="selectedItems" type="Set<string>" required>
+  Currently selected items (bars with these keys appear highlighted)
+</ParamField>
+
+<ParamField path="onBarClick" type="function" required>
+  Click handler for bars
+  ```typescript
+  (data: { payload?: { code?: string; range?: string } }, event: React.MouseEvent) => void
+  ```
+</ParamField>
+
+<ParamField path="barColor" type="string" default="#3b82f6">
+  Default color for bars (when not using per-item colors)
+</ParamField>
+
+<ParamField path="yAxisWidth" type="number" default={36}>
+  Width of the Y-axis label area (adjust based on label length)
+</ParamField>
+
+<ParamField path="rightMargin" type="number" default={85}>
+  Right margin for value labels
+</ParamField>
+
+<ParamField path="labelFormatter" type="function">
+  Function to format tooltip labels
+  ```typescript
+  (label: string) => string
+  ```
+</ParamField>
+
+## Chart Types
+
+### Risk Category Chart
+
+Shows distribution of species across IUCN Red List categories:
+
+```tsx
+const categoryData = [
+  { code: "EX", name: "Extinct", count: 12, color: "#000000", label: "12 (0.1%)" },
+  { code: "EW", name: "Extinct in the Wild", count: 8, color: "#3c1361", label: "8 (0.1%)" },
+  { code: "CR", name: "Critically Endangered", count: 1234, color: "#dc2626", label: "1,234 (15.2%)" },
+  { code: "EN", name: "Endangered", count: 2345, color: "#ea580c", label: "2,345 (28.9%)" },
+  { code: "VU", name: "Vulnerable", count: 3456, color: "#ca8a04", label: "3,456 (42.6%)" },
+  { code: "NT", name: "Near Threatened", count: 987, color: "#84cc16", label: "987 (12.2%)" },
+  { code: "LC", name: "Least Concern", count: 567, color: "#22c55e", label: "567 (7.0%)" },
+  { code: "DD", name: "Data Deficient", count: 234, color: "#6b7280", label: "234 (2.9%)" },
+];
+```
+
+### Years Since Assessment Chart
+
+Shows how long ago species were last assessed:
+
+```tsx
+const assessmentYearData = [
+  { range: "0-1 years", shortRange: "0-1y", count: 543, label: "543 (6.7%)" },
+  { range: "2-5 years", shortRange: "2-5y", count: 1234, label: "1,234 (15.2%)" },
+  { range: "6-10 years", shortRange: "6-10y", count: 2345, label: "2,345 (28.9%)" },
+  { range: "11-20 years", shortRange: "11-20y", count: 3456, label: "3,456 (42.6%)" },
+  { range: "20+ years", shortRange: ">20y", count: 543, label: "543 (6.7%)" },
+];
+```
+
+### GBIF Observations Chart
+
+Shows distribution of GBIF georeferenced occurrence counts:
+
+```tsx
+const gbifObsData = [
+  { range: "0", shortRange: "0", count: 1234, label: "1,234 (15.2%)" },
+  { range: "1-10", shortRange: "1-10", count: 2345, label: "2,345 (28.9%)" },
+  { range: "11-100", shortRange: "11-100", count: 3456, label: "3,456 (42.6%)" },
+  { range: "101-1K", shortRange: "101-1K", count: 987, label: "987 (12.2%)" },
+  { range: "1K-10K", shortRange: "1K-10K", count: 567, label: "567 (7.0%)" },
+  { range: "10K+", shortRange: "10K+", count: 234, label: "234 (2.9%)" },
+];
+```
+
+## Interaction Patterns
+
+### Single-select (Default)
+
+Click a bar to select it:
+- First click: Selects the bar
+- Second click on same bar: Deselects it
+
+### Multi-select (Cmd/Ctrl+Click)
+
+Hold **Cmd** (Mac) or **Ctrl** (Windows/Linux) while clicking to toggle multiple bars:
+
+```tsx
+const handleBarClick = (data: { payload?: { code?: string } }, event: React.MouseEvent) => {
+  const code = data.payload?.code;
+  if (!code) return;
+  
+  const isMultiSelect = event.metaKey || event.ctrlKey;
+  
+  if (isMultiSelect) {
+    // Toggle in/out of selection
+    const next = new Set(selectedItems);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    setSelectedItems(next);
+  } else {
+    // Replace selection (or deselect if already sole selection)
+    if (selectedItems.size === 1 && selectedItems.has(code)) {
+      setSelectedItems(new Set());
+    } else {
+      setSelectedItems(new Set([code]));
+    }
+  }
+};
+```
+
+## Styling
+
+### Bar Opacity
+
+Selected bars appear at full opacity (1.0), unselected bars at 30% opacity when any selection is active:
+
+```tsx
+<Cell
+  fill={entry.color || barColor}
+  opacity={selectedItems.size > 0 && !selectedItems.has(itemKey) ? 0.3 : 1}
+/>
+```
+
+### Dark Mode
+
+Charts automatically adapt to dark mode via CSS variables:
+
+```tsx
+<Tooltip
+  contentStyle={{
+    backgroundColor: "#18181b",
+    border: "1px solid #3f3f46",
+    borderRadius: "8px",
+  }}
+  itemStyle={{ color: "#fff" }}
+  labelStyle={{ color: "#a1a1aa" }}
+/>
+```
+
+## Accessibility
+
+- **Keyboard navigation**: Use Tab to focus, Enter to click
+- **Screen readers**: Recharts provides ARIA labels
+- **Color contrast**: All bars meet WCAG AA standards
+- **Tooltip labels**: Full category names shown on hover
+
+## Performance
+
+Charts are dynamically imported to reduce initial bundle size:
+
+```tsx
+const FilterBarChart = dynamic(
+  () => import("./FilterBarChart"),
+  {
+    ssr: false,
+    loading: () => <div className="h-full animate-pulse bg-zinc-200 dark:bg-zinc-800 rounded" />
+  }
+);
+```
+
+Recharts adds ~200KB to the bundle, so this optimization improves Time to Interactive.
+
+## Related Components
+
+- [RedListView](/components/red-list-view) - Uses FilterBarChart for all filter charts
+- [WorldMap](/components/occurrence-map) - Similar interaction patterns for geographic filtering

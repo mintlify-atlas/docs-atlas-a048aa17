@@ -1,0 +1,383 @@
+---
+title: Occurrence Mapping
+description: Interactive maps to visualize species distributions, analyze range shifts, and assess data quality from GBIF observations
+icon: map
+---
+
+The occurrence mapping panel provides interactive visualization of species distributions using GBIF georeferenced observations. Maps help you identify range changes, data gaps, and spatial biases in biodiversity data.
+
+## Map Features
+
+### Interactive Leaflet Map
+
+The map displays up to 2,000 georeferenced observations per species with:
+
+- **Basemap options**: Streets, Satellite, Terrain
+- **Pan & zoom**: Drag to move, scroll/pinch to zoom
+- **Locate control**: Jump to your current GPS position
+- **Auto-fit bounds**: Map automatically centers on observations
+
+<Note>
+Maps are rendered using Leaflet.js with dynamic imports to support server-side rendering. The first map load may take 1-2 seconds while map tiles download.
+</Note>
+
+### Observation Markers
+
+Each dot on the map represents one georeferenced observation:
+
+<CardGroup cols={2}>
+  <Card title="Color Coding" icon="palette">
+    **Green**: Observations after assessment date (new data)  
+    **Gray**: Observations before/at assessment date (baseline)
+  </Card>
+  
+  <Card title="Click to View" icon="hand-pointer">
+    Click any marker to open the GBIF occurrence page in a new tab
+  </Card>
+</CardGroup>
+
+<Tip>
+When "Color by year" is enabled, markers transition from amber (oldest) to green (newest), revealing temporal patterns in observation effort.
+</Tip>
+
+## Advanced Filtering
+
+### Observation Type Filters
+
+Filter by data source and collection method:
+
+- **iNaturalist**: Community science observations with photos (default: ON)
+- **Other Human Obs.**: Field surveys, citizen science platforms like eBird (default: ON)
+- **Machine Obs.**: Camera traps, bioacoustics, remote sensing (default: ON)
+- **Specimens**: Museum and herbarium collections (default: OFF)
+- **Material**: eDNA, tissue samples, blood, feathers (default: ON)
+- **Other**: Fossils, living specimens, generic records (default: OFF)
+
+<Info>
+The checkboxes show record counts in parentheses. Unchecking a type immediately removes those observations from the map and updates the total count.
+</Info>
+
+### GPS Uncertainty Filter
+
+Control coordinate precision quality:
+
+- **Any**: All observations (default, fastest loading)
+- **≤ 10m**: GPS-precise (phones, modern wildlife trackers)
+- **≤ 100m**: High precision (consumer GPS units)
+- **≤ 1km**: Moderate precision (typical for historical records)
+- **≤ 10km**: Low precision (gazetteer-based coordinates)
+- **≤ 50km**: Very low precision (centroid coordinates)
+
+<Tip>
+Use **≤ 100m** for conservation planning where precise locations matter (e.g., habitat restoration, protected area boundaries). Use **≤ 1km** for species distribution modeling where small errors won't affect predictions.
+</Tip>
+
+### Uncertainty Visualization
+
+Toggle "Show uncertainty circles" to display GPS error radius around each point:
+
+- Circle size = `coordinateUncertaintyInMeters` from GBIF
+- Helps identify low-precision records (huge circles)
+- Useful for quality control before spatial analysis
+
+<Note>
+Many historical museum records lack uncertainty metadata. Missing values are treated as "unknown" and pass all filters.
+</Note>
+
+### Spatial Deduplication
+
+Remove duplicate observations in close proximity:
+
+- **~10m**: Removes exact duplicates (same GPS point)
+- **~100m**: Merges observations from same transect/plot
+- **~1km**: Removes spatial clustering (urban areas)
+- **~10km**: Shows one observation per grid cell (broad patterns)
+
+When enabled, only the **newest** observation in each grid cell is kept.
+
+<Tip>
+Use deduplication to reduce visual clutter in dense areas (e.g., parks with hundreds of iNaturalist observations) while preserving broad distribution patterns.
+</Tip>
+
+## Year Range Trimmer
+
+The interactive histogram at the top of the filters panel shows observations by year:
+
+### Histogram Bars
+
+- **Height**: Number of observations in that year
+- **Color**: Dimmed gray (excluded years) vs. emerald green (included years)
+- **Hover**: Tooltip shows year, total count, and breakdown by observation type
+
+### Draggable Handles
+
+Two vertical green lines mark the start and end of the selected year range:
+
+1. **Drag left handle**: Adjust start year
+2. **Drag right handle**: Adjust end year
+3. **Map updates live** as you drag
+
+<Info>
+The histogram includes all observation types. When you uncheck "Specimens," the histogram doesn't change, but fewer bars may appear green since some years are now empty after filtering.
+</Info>
+
+### Assessment Year Indicator
+
+A dashed **blue vertical line** marks the assessment publication year, helping you:
+
+- Compare pre-assessment vs. post-assessment observations
+- Identify temporal data gaps
+- Verify if new observations warrant reassessment
+
+<Tip>
+If most observations fall before the blue line (assessment year), the species may need resurvey efforts to verify its current status.
+</Tip>
+
+## Split View Mode
+
+Compare distributions before and after the assessment date using side-by-side maps:
+
+<Steps>
+
+### Enabling Split View
+
+Click **"Split view"** to activate dual-map mode:
+- **Left map**: Observations ≤ assessment date
+- **Right map**: Observations > assessment date
+
+### Date Slider
+
+A slider below the maps lets you adjust the split date:
+- Move slider left: Earlier split (more observations on right)
+- Move slider right: Later split (fewer observations on right)
+- Default: Assessment publication date
+
+### Synchronized Navigation
+
+Both maps pan and zoom together:
+- Drag one map → other map follows
+- Zoom one map → other map matches zoom level
+- Auto-fit applies to the union of both bounding boxes
+
+</Steps>
+
+### Use Cases for Split View
+
+**Detecting Range Shifts**:
+- Mountain species: Post-assessment obs shifted upward → climate retreat
+- Coastal species: Post-assessment obs more inland → sea-level impacts
+- Forest species: Post-assessment obs fragmented → habitat loss
+
+**Validating Reassessment Need**:
+- Left map sparse, right map dense → New data available, reassess
+- Both maps similar → No distributional change, low priority
+- Right map empty → No recent observations, survey needed
+
+<Note>
+Split view requires sufficient observations on both sides of the split date to be informative. Species with &lt;10 total observations may not show clear patterns.
+</Note>
+
+## Shape-by-Type Visualization
+
+Toggle **"Shape by type"** to distinguish observation sources visually:
+
+- **Circle**: iNaturalist observations
+- **Circle with dot**: Other human observations
+- **Square**: Machine observations (camera traps)
+- **Diamond**: Preserved specimens (museums)
+- **Triangle**: Material samples (eDNA, tissue)
+- **Cross**: Other record types
+
+<Tip>
+Shape coding is especially useful when multiple observation types overlap in the same area, revealing data collection biases (e.g., iNaturalist concentrated in accessible parks while camera traps cover remote forests).
+</Tip>
+
+## iNaturalist Photo Filmstrip
+
+For species with iNaturalist observations, a photo gallery appears below the map:
+
+### Photo Grid
+
+- **Grid layout**: 2 columns on mobile, 5 columns on desktop
+- **Aspect ratio**: Square thumbnails for consistent layout
+- **Pagination**: 10 photos per page (fixed for performance)
+
+### Photo Interactions
+
+<CardGroup cols={2}>
+  <Card title="Hover Preview" icon="eye">
+    Hover over a thumbnail to see a larger preview with metadata (desktop only)
+  </Card>
+  
+  <Card title="Click to View" icon="arrow-up-right-from-square">
+    Click any photo to open the full iNaturalist observation page
+  </Card>
+</CardGroup>
+
+### Map Highlighting
+
+Hover over a photo thumbnail to highlight the corresponding observation on the map:
+
+- **Blue outline** appears on the marker
+- **Larger radius** for visibility
+- **Tooltip** shows observation date and location
+
+<Tip>
+Use this linked brushing to verify photo locations—if a fish photo highlights a forest location, the GPS coordinates may be incorrect.
+</Tip>
+
+### Audio Observations
+
+Sound-only observations (e.g., bird calls, bat echolocation) display as audio cards:
+
+- **Waveform icon**: Visual indicator of audio content
+- **Play button**: Listen to recording directly in the gallery
+- **Date badge**: Observation date below waveform
+
+<Info>
+Audio observations are common for nocturnal species, marine mammals, and cryptic forest birds. These provide distribution data without photos.
+</Info>
+
+## Animation Mode
+
+Play through observations chronologically to see how survey effort evolved:
+
+### Playback Controls
+
+- **Play/Pause button**: Start/stop animation
+- **Speed selector**: 0.5x, 1x, 2x, 5x playback speed
+- **Scrubber**: Orange vertical line in histogram shows current date
+- **Drag scrubber**: Jump to any date in the timeline
+
+### Animation Display
+
+As the timeline advances:
+- Markers appear on the map when their observation date is reached
+- Cumulative view (markers persist, not transient)
+- Observation count updates in real-time
+
+<Tip>
+Animation reveals:
+- **Survey campaigns**: Sudden spike in observations over a few months
+- **Seasonal patterns**: Observations concentrated in breeding/migration seasons
+- **Data gaps**: Years with no new observations (survey needed)
+</Tip>
+
+### Use Cases
+
+**Grant Proposals**: Animate to show how your previous surveys filled data gaps, justifying funding for continued monitoring.
+
+**Public Engagement**: Visualize citizen science growth (e.g., iNaturalist observations increasing exponentially after 2015).
+
+**Temporal Coverage Assessment**: Identify if species has been monitored consistently or only during isolated surveys.
+
+## Data Quality Indicators
+
+### Record Count Badge
+
+At the top of the panel:
+```
+Showing 347 of 1,245 observations
+```
+
+- **First number**: Currently filtered/displayed
+- **Second number**: Total georeferenced records in GBIF
+- **Percentage**: Coverage of available data
+
+<Info>
+The dashboard samples up to 2,000 observations for performance. If "total" exceeds 2,000, you're seeing a representative sample, not the full dataset.
+</Info>
+
+### Missing Data Warnings
+
+When relevant:
+
+- **"No GBIF match"**: Species not in GBIF backbone (taxonomic mismatch)
+- **"No observations"**: GBIF match exists but no georeferenced records
+- **"0 of X observations"**: All records filtered out (check GPS uncertainty setting)
+
+### Coordinate Quality
+
+Hover over a marker to see (if available):
+- **GPS uncertainty**: Coordinate precision radius
+- **Basis of record**: Collection method
+- **Event date**: When specimen/observation was collected
+- **Dataset**: Source institution or project
+
+## Basemap Selection
+
+Choose the best basemap for your analysis:
+
+<CardGroup cols={3}>
+  <Card title="Streets" icon="road">
+    OpenStreetMap tiles. Best for urban species and human accessibility context.
+  </Card>
+  
+  <Card title="Satellite" icon="satellite">
+    Esri World Imagery. Best for habitat verification and land cover analysis.
+  </Card>
+  
+  <Card title="Terrain" icon="mountain">
+    OpenTopoMap. Best for montane species and elevation analysis.
+  </Card>
+</CardGroup>
+
+<Tip>
+Use **Satellite** to verify observation locations—if a forest species observation highlights a parking lot, the coordinates may be incorrect (observer location instead of sighting location).
+</Tip>
+
+## Performance & Sampling
+
+### Sample Size Control
+
+Adjust the number of observations loaded (100-2,000):
+
+- **100**: Fastest, broad patterns only
+- **500**: Balanced for most species
+- **1,000**: Default, good coverage
+- **2,000**: Maximum, slow on mobile
+
+<Note>
+Larger samples provide better coverage but increase load time and may slow map interactions on older devices. Start with 500 and increase if gaps are visible.
+</Note>
+
+### Representative Sampling
+
+When total observations exceed the sample limit, GBIF returns:
+
+1. **Diverse record types**: Each major observation type (human, machine, specimen) is proportionally represented
+2. **Temporal coverage**: Recent and historical records are both included
+3. **Spatial spread**: Not concentrated in one area
+
+<Info>
+The sampling algorithm is designed to avoid "iNaturalist park bias"—samples include observations from across the full range, not just popular birding hotspots.
+</Info>
+
+## Technical Details
+
+### Occurrence Query
+
+All observations are fetched from GBIF with:
+
+```
+hasCoordinate=true
+hasGeospatialIssue=false
+speciesKey={gbif_species_key}
+country={country_code}  # if country filter active
+```
+
+This ensures only clean, georeferenced records are displayed.
+
+### Map Projection
+
+- **CRS**: EPSG:3857 (Web Mercator)
+- **Zoom levels**: 0 (world) to 18 (building-level)
+- **Tile source**: CDN-cached for fast loading
+
+### Client-Side Processing
+
+All filtering, deduplication, and color-coding happens in the browser:
+
+- Instant updates (no API calls)
+- Works offline after initial load
+- Handles 2,000+ points smoothly on modern devices

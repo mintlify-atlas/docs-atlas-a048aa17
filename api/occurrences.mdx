@@ -1,0 +1,254 @@
+---
+title: Occurrences API
+description: Access GBIF occurrence records and GeoJSON data
+---
+
+## Get Occurrences
+
+Fetch occurrence records for a species from GBIF and return as GeoJSON.
+
+<CodeGroup>
+```bash GET /api/occurrences
+curl "https://your-domain.com/api/occurrences?speciesKey=2978223&limit=500"
+```
+</CodeGroup>
+
+<ParamField query="speciesKey" type="number" required>
+  GBIF species key
+</ParamField>
+
+<ParamField query="country" type="string">
+  Filter by ISO country code (e.g., `US`, `AU`)
+</ParamField>
+
+<ParamField query="limit" type="number" default="500">
+  Maximum number of records to return (max: 5000)
+</ParamField>
+
+<ParamField query="maxUncertainty" type="number">
+  Maximum coordinate uncertainty in meters
+</ParamField>
+
+### Response
+
+Returns a GeoJSON FeatureCollection with occurrence data.
+
+<ResponseField name="type" type="string">
+  Always `FeatureCollection`
+</ResponseField>
+
+<ResponseField name="features" type="array">
+  Array of GeoJSON Feature objects
+  
+  <Expandable title="Feature Object">
+    <ResponseField name="type" type="string">
+      Always `Feature`
+    </ResponseField>
+    
+    <ResponseField name="geometry" type="object">
+      Point geometry with coordinates [longitude, latitude]
+    </ResponseField>
+    
+    <ResponseField name="properties" type="object">
+      Occurrence properties
+      
+      <Expandable title="Properties">
+        <ResponseField name="gbifID" type="number">
+          GBIF occurrence ID
+        </ResponseField>
+        
+        <ResponseField name="species" type="string">
+          Species name
+        </ResponseField>
+        
+        <ResponseField name="eventDate" type="string | null">
+          Observation date
+        </ResponseField>
+        
+        <ResponseField name="recordedBy" type="string | null">
+          Observer/recorder name
+        </ResponseField>
+        
+        <ResponseField name="country" type="string | null">
+          Country code
+        </ResponseField>
+        
+        <ResponseField name="basisOfRecord" type="string | null">
+          Basis of record (e.g., `HUMAN_OBSERVATION`, `PRESERVED_SPECIMEN`)
+        </ResponseField>
+        
+        <ResponseField name="datasetKey" type="string | null">
+          GBIF dataset key
+        </ResponseField>
+        
+        <ResponseField name="datasetName" type="string | null">
+          Dataset name
+        </ResponseField>
+        
+        <ResponseField name="publishingOrgKey" type="string | null">
+          Publishing organization key
+        </ResponseField>
+        
+        <ResponseField name="coordinateUncertaintyInMeters" type="number | null">
+          Coordinate uncertainty in meters
+        </ResponseField>
+        
+        <ResponseField name="year" type="number | null">
+          Observation year
+        </ResponseField>
+        
+        <ResponseField name="month" type="number | null">
+          Observation month (1-12)
+        </ResponseField>
+        
+        <ResponseField name="institutionCode" type="string | null">
+          Institution code
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Metadata about the result set
+  
+  <Expandable title="Metadata Fields">
+    <ResponseField name="speciesKey" type="number">
+      GBIF species key
+    </ResponseField>
+    
+    <ResponseField name="count" type="number">
+      Number of features returned
+    </ResponseField>
+    
+    <ResponseField name="total" type="number">
+      Total matching occurrences in GBIF
+    </ResponseField>
+    
+    <ResponseField name="bbox" type="array | null">
+      Bounding box [minLon, minLat, maxLon, maxLat]
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "gbifID": 4019889123,
+        "species": "Acacia aneura",
+        "eventDate": "2023-05-15",
+        "recordedBy": "John Smith",
+        "country": "AU",
+        "basisOfRecord": "HUMAN_OBSERVATION",
+        "datasetKey": "50c9509d-22c7-4a22-a47d-8c48425ef4a7",
+        "datasetName": "iNaturalist Research-grade Observations",
+        "coordinateUncertaintyInMeters": 10,
+        "year": 2023,
+        "month": 5
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [133.8807, -23.6980]
+      }
+    }
+  ],
+  "metadata": {
+    "speciesKey": 2978223,
+    "count": 1,
+    "total": 15234,
+    "bbox": [115.0, -35.0, 153.0, -10.0]
+  }
+}
+```
+
+## Basis of Record Types
+
+The API filters occurrences to include only geo-referenced records with these basis types:
+
+- `HUMAN_OBSERVATION` - Direct human observations
+- `MACHINE_OBSERVATION` - Automated sensor detections
+- `OBSERVATION` - General observations
+- `MATERIAL_SAMPLE` - Physical samples
+
+The API automatically ensures representative sampling across all record types, including underrepresented types like `MACHINE_OBSERVATION` that may be grouped beyond the sample window.
+
+## Data Quality
+
+All returned occurrences:
+- Have valid coordinates (`hasCoordinate: true`)
+- Have no known geospatial issues (`hasGeospatialIssue: false`)
+- Can optionally be filtered by coordinate uncertainty
+
+## Performance Notes
+
+- Responses are cached for 5 minutes
+- Large requests (>1000 records) may take several seconds
+- Use pagination via the `limit` parameter for optimal performance
+
+## Using GeoJSON Data
+
+The response can be directly used in mapping libraries:
+
+<CodeGroup>
+```javascript Leaflet
+fetch('/api/occurrences?speciesKey=2978223')
+  .then(r => r.json())
+  .then(data => {
+    L.geoJSON(data, {
+      pointToLayer: (feature, latlng) => {
+        return L.circleMarker(latlng);
+      }
+    }).addTo(map);
+  });
+```
+
+```javascript Mapbox GL JS
+fetch('/api/occurrences?speciesKey=2978223')
+  .then(r => r.json())
+  .then(data => {
+    map.addSource('occurrences', {
+      type: 'geojson',
+      data: data
+    });
+    map.addLayer({
+      id: 'occurrences',
+      type: 'circle',
+      source: 'occurrences',
+      paint: {
+        'circle-radius': 5,
+        'circle-color': '#10b981'
+      }
+    });
+  });
+```
+</CodeGroup>
+
+## Country Filtering
+
+Use ISO 3166-1 alpha-2 country codes to filter results:
+
+```bash
+# Occurrences in Australia only
+curl "https://your-domain.com/api/occurrences?speciesKey=2978223&country=AU"
+
+# Occurrences in United States only
+curl "https://your-domain.com/api/occurrences?speciesKey=2978223&country=US"
+```
+
+## Coordinate Uncertainty
+
+Filter by coordinate precision:
+
+```bash
+# Only high-precision records (within 100 meters)
+curl "https://your-domain.com/api/occurrences?speciesKey=2978223&maxUncertainty=100"
+
+# Very precise records (within 10 meters)
+curl "https://your-domain.com/api/occurrences?speciesKey=2978223&maxUncertainty=10"
+```

@@ -1,0 +1,194 @@
+---
+title: "Prioritization API"
+description: "Score species by reassessment urgency using staleness, new data, and threat category"
+---
+
+## Overview
+
+The prioritization API scores species by reassessment urgency based on three dimensions:
+- **Staleness** (0–25 points): How old is the current assessment?
+- **New data** (0–25 points): How much new GBIF data exists relative to total observations?
+- **Category** (0–50 points): How severe is the current threat category?
+
+The category weight is intentionally dominant: a CR species with a fresh assessment should still rank above an LC species with a stale one.
+
+## Core Function
+
+### `computePriority`
+
+Computes a priority score and breakdown for a single species.
+
+**Signature:**
+```typescript
+function computePriority(
+  species: PrioritizableSpecies,
+  currentYear: number
+): PriorityResult
+```
+
+**Parameters:**
+
+<ParamField path="species" type="PrioritizableSpecies" required>
+  Species object containing assessment and occurrence data
+  
+  <Expandable title="properties">
+    <ParamField path="category" type="string" required>
+      IUCN Red List category (e.g., "CR", "EN", "VU", "NT", "LC", "DD", "EX", "EW")
+    </ParamField>
+    <ParamField path="assessment_date" type="string | null" required>
+      ISO date string of the assessment (e.g., "2020-01-15")
+    </ParamField>
+    <ParamField path="gbif_occurrence_count" type="number">
+      Total GBIF observations for this species
+    </ParamField>
+    <ParamField path="gbif_observations_after_assessment_year" type="number | null">
+      Number of GBIF observations recorded after the assessment year
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="currentYear" type="number" required>
+  The current year for calculating assessment age
+</ParamField>
+
+**Returns:**
+
+```typescript
+interface PriorityResult {
+  score: number;          // 0–100 composite priority score
+  breakdown: ScoreBreakdown;
+}
+
+interface ScoreBreakdown {
+  staleness: number;      // 0–25
+  newData: number;        // 0–25
+  category: number;       // 0–50
+}
+```
+
+**Example:**
+
+```typescript
+import { computePriority } from "@/lib/prioritization";
+
+const species = {
+  category: "EN",
+  assessment_date: "2010-01-01",
+  gbif_occurrence_count: 500,
+  gbif_observations_after_assessment_year: 100
+};
+
+const result = computePriority(species, 2026);
+// Result: {
+//   score: 53,
+//   breakdown: {
+//     staleness: 14,  // (2026-2010-5) * 1.25 = 13.75 → 14
+//     newData: 9,     // 100/(500+50) dampened ratio
+//     category: 30    // EN = 30 points
+//   }
+// }
+```
+
+## Scoring Details
+
+### Staleness Score (0–25 points)
+
+Linear ramp from 0 at ≤5 years to 25 at ≥25 years:
+- Assessments ≤5 years old: 0 points
+- 5–25 years old: `(years - 5) × 1.25` points
+- ≥25 years old: 25 points (capped)
+
+```typescript
+// Examples:
+// 4 years old  → 0 points
+// 10 years old → 6 points
+// 15 years old → 13 points
+// 30 years old → 25 points (capped)
+```
+
+### New Data Score (0–25 points)
+
+Dampened ratio of post-assessment observations to total, scaled to 25 points:
+
+```typescript
+const ratio = newObservations / (totalObservations + 50);
+const score = Math.min(25, Math.round(ratio * 50));
+```
+
+The smoothing constant (K=50) prevents species with tiny observation counts from getting inflated scores. For example:
+- 2 new out of 2 total: `2/52 = 0.038` → 2 points (not 25)
+- 500 new out of 1000 total: `500/1050 = 0.476` → 24 points
+
+### Category Score (0–50 points)
+
+Fixed weights based on IUCN category:
+
+| Category | Score | Rationale |
+|----------|-------|-----------|
+| DD (Data Deficient) | 50 | Highest priority - can't protect what can't be assessed |
+| CR (Critically Endangered) | 40 | Immediate conservation concern |
+| EN (Endangered) | 30 | High threat level |
+| VU (Vulnerable) | 20 | Moderate threat level |
+| NT (Near Threatened) | 10 | Lower threat level |
+| LC (Least Concern) | 0 | Minimal reassessment urgency |
+| NE (Not Evaluated) | 0 | No assessment baseline |
+| EX/EW (Extinct) | 0 | No reassessment needed |
+
+**Legacy categories** are also supported:
+- `LR/lc` (Lower Risk/least concern) → 0
+- `LR/nt` (Lower Risk/near threatened) → 10
+- `LR/cd` (Lower Risk/conservation dependent) → 15
+
+## Constants
+
+### `BREAKDOWN_LABELS`
+
+Human-readable labels for score dimensions:
+
+```typescript
+export const BREAKDOWN_LABELS: Record<keyof ScoreBreakdown, string> = {
+  staleness: "Staleness",
+  newData: "New data",
+  category: "Category",
+};
+```
+
+## Edge Cases
+
+**Extinct species:** Species with category `EX` or `EW` always return a score of 0 (no reassessment needed).
+
+```typescript
+const extinct = {
+  category: "EX",
+  assessment_date: "1990-01-01",
+  gbif_occurrence_count: 100,
+  gbif_observations_after_assessment_year: 0
+};
+
+const result = computePriority(extinct, 2026);
+// Result: { score: 0, breakdown: { staleness: 0, newData: 0, category: 0 } }
+```
+
+**Missing data:** The function gracefully handles missing data:
+- Missing `assessment_date`: staleness = 0
+- Missing or zero GBIF counts: newData = 0
+- Unknown category: category = 0
+
+**Score capping:** The total score is capped at 100 even if the sum of dimensions exceeds it.
+
+## Usage in API Routes
+
+The prioritization logic is used throughout the application to rank species:
+
+```typescript
+// app/src/app/api/redlist/species/route.ts
+import { computePriority } from "@/lib/prioritization";
+
+// Sort species by priority score (highest first)
+const withPriority = species.map(sp => ({
+  ...sp,
+  priority: computePriority(sp, new Date().getFullYear())
+}));
+
+withPriority.sort((a, b) => b.priority.score - a.priority.score);
+```

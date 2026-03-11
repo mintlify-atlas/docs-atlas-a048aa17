@@ -1,0 +1,368 @@
+---
+title: GBIF Integration
+description: How the dashboard integrates Global Biodiversity Information Facility occurrence data for enhanced conservation analysis
+icon: globe
+---
+
+The Red List Dashboard seamlessly integrates GBIF (Global Biodiversity Information Facility) occurrence data to complement IUCN assessments with real-world observation records, enabling evidence-based conservation planning and reassessment prioritization.
+
+## What is GBIF?
+
+GBIF is a free and open data infrastructure providing access to biodiversity data worldwide. As of 2024, GBIF aggregates over 2.5 billion occurrence records from:
+
+- **Museum specimens**: Historical collections from natural history museums
+- **iNaturalist**: Community science observations with photos and sounds
+- **eBird**: Bird observations from citizen scientists
+- **Camera trap networks**: Wildlife monitoring projects
+- **Research surveys**: Academic field studies and expeditions
+- **eDNA sampling**: Molecular detection of species
+
+<Info>
+The dashboard uses GBIF's public API and pre-computed CSV exports to match IUCN species with occurrence data, avoiding API rate limits while handling millions of records.
+</Info>
+
+## Data Matching Process
+
+### 1. Backbone Taxonomy Matching
+
+Each IUCN species is matched to GBIF's backbone taxonomy:
+
+<Steps>
+
+### Name Resolution
+
+Scientific names from IUCN are queried against GBIF's name matching API:
+
+```
+GET https://api.gbif.org/v1/species/match?name={scientific_name}
+```
+
+### Match Types
+
+- **EXACT**: Scientific name is identical (e.g., *Panthera tigris*)
+- **FUZZY**: Close match with minor spelling differences (e.g., *Panthera tigris* vs. *Panthera tigris tigris*)
+- **HIGHERRANK**: No species match, matched at genus or family level
+- **NONE**: No taxonomic match found in GBIF
+
+### Match Quality
+
+The dashboard displays match status in the species detail panel:
+
+- ✅ **EXACT**: High confidence, occurrence data is accurate
+- ⚠️ **FUZZY**: Verify subspecies alignment
+- ⚠️ **HIGHERRANK**: Occurrence data may include related species
+- ❌ **NONE**: No GBIF data available
+
+</Steps>
+
+<Note>
+Taxonomic mismatches occur when IUCN and GBIF use different classification systems. Common cases include recently split species, subspecies recognition, or synonymy differences.
+</Note>
+
+### 2. Occurrence Counting
+
+For matched species, the dashboard pre-computes:
+
+- **Total occurrences**: All georeferenced records ever
+- **Since assessment**: Records with `eventDate` > assessment year
+- **Observation distribution**: Species count per observation bin (1, 2-10, 11-100, etc.)
+
+<Tip>
+The "since assessment" metric is critical for reassessment priority—it quantifies how much new distributional data exists since the last evaluation.
+</Tip>
+
+## Data Filtering Standards
+
+### Georeferenced Records Only
+
+The dashboard includes only occurrences with clean coordinates:
+
+```
+hasCoordinate=true
+hasGeospatialIssue=false
+```
+
+This excludes:
+- Museum specimens without GPS data
+- Records with coordinate quality flags (e.g., swapped lat/lon, centroids)
+- Observations with missing location metadata
+
+<Info>
+About 60-70% of GBIF records are georeferenced. Historical museum specimens often lack precise coordinates, while modern iNaturalist observations are nearly 100% georeferenced via smartphone GPS.
+</Info>
+
+### Basis of Record Types
+
+GBIF classifies observations by collection method:
+
+<CardGroup cols={2}>
+  <Card title="Observation-Based" icon="eye">
+    **HUMAN_OBSERVATION**: Visual sightings (iNaturalist, eBird)  
+    **MACHINE_OBSERVATION**: Camera traps, bioacoustics, remote sensing
+  </Card>
+  
+  <Card title="Specimen-Based" icon="vial">
+    **PRESERVED_SPECIMEN**: Museum and herbarium collections  
+    **MATERIAL_SAMPLE**: eDNA, tissue, blood, feathers  
+    **LIVING_SPECIMEN**: Zoos, aquaria, botanical gardens  
+    **FOSSIL_SPECIMEN**: Paleontological records
+  </Card>
+</CardGroup>
+
+The dashboard filters distinguish between:
+- **Recent biodiversity** (observations): Current species presence
+- **Historical biodiversity** (specimens): Baseline distributions
+- **Material evidence** (samples): Genetic verification
+
+<Tip>
+Use observation-based records for current conservation planning and specimen-based records for historical range reconstructions or decline analysis.
+</Tip>
+
+## Integration Features
+
+### Taxa Summary GBIF Metrics
+
+The taxa summary table includes GBIF statistics:
+
+- **# on GBIF**: Species count with ≥1 georeferenced observation
+- **Total Obs**: Sum of all observations across species
+- **Mean Obs**: Average observations per species (indicates monitoring intensity)
+- **Median Obs**: Median observations per species (robust to outliers)
+- **Obs Distribution**: Histogram showing species counts by observation bins
+
+<Note>
+Switch to "GBIF focus" mode in the column settings to hide Red List metrics and emphasize occurrence data coverage.
+</Note>
+
+### GBIF Observations Chart
+
+The interactive bar chart shows species distribution by observation count:
+
+- **0**: No georeferenced observations (GBIF match exists but no data)
+- **1-10**: Rare or under-observed species
+- **11-100**: Moderately documented
+- **101-1K**: Well-documented
+- **1K-10K**: Extensively monitored (e.g., common birds, urban mammals)
+- **10K+**: Flagship species (tigers, monarch butterflies, oak trees)
+
+<Tip>
+Click the "0" bar to find species with GBIF matches but no occurrence data—these are candidates for targeted surveys or museum digitization projects.
+</Tip>
+
+### Species Table Integration
+
+Each species row shows:
+
+- **GBIF species key**: Taxonomy match ID (links to GBIF species page)
+- **GBIF occurrences**: Total georeferenced records
+- **New observations**: Records since assessment year
+- **iNat default photo**: First photo from iNaturalist (when available)
+
+### Occurrence Map Panel
+
+The detailed GBIF tab in the species panel provides:
+
+- Interactive Leaflet map with up to 2,000 observations
+- Filtering by observation type, GPS uncertainty, year range
+- Split view to compare pre/post-assessment distributions
+- iNaturalist photo filmstrip with map linking
+- Temporal animation through observation history
+
+See [Occurrence Mapping](/features/occurrence-mapping) for full details.
+
+## Use Cases
+
+### Reassessment Prioritization
+
+**Question**: Which threatened species have substantial new occurrence data warranting reassessment?
+
+**Workflow**:
+1. Filter to CR, EN, or VU categories
+2. Sort by "New GBIF Obs" (descending)
+3. Review species with 100+ new observations
+4. Open GBIF map to check spatial coverage
+5. Verify observations are from native range (not zoo/botanical garden)
+
+**Output**: Evidence-based reassessment candidate list with quantified data availability.
+
+<Tip>
+Species with 500+ new observations since assessment often show range shifts (climate impacts) or previously unknown populations (warranting downlisting).
+</Tip>
+
+### Data Gap Analysis
+
+**Question**: Which regions or taxa lack occurrence data for conservation planning?
+
+**Workflow**:
+1. Filter to your taxon of interest (e.g., Amphibians)
+2. Click "0-10" bar in GBIF Observations chart
+3. Group by country using the map
+4. Identify priority countries for survey effort
+5. Pin species for follow-up
+
+**Output**: Survey planning list with geographic and taxonomic prioritization.
+
+### Monitoring Progress
+
+**Question**: How has observation coverage improved over time?
+
+**Workflow**:
+1. Select a taxon (e.g., Birds)
+2. Compare "# on GBIF" in 2015 vs. 2025 using cached historical data
+3. Use observation distribution histogram to see if median shifted right
+4. Filter to your study region/species to track local progress
+
+**Output**: Metrics demonstrating citizen science impact or research program success.
+
+### Range Shift Detection
+
+**Question**: Are species moving upslope/poleward due to climate change?
+
+**Workflow**:
+1. Search for a montane or northern-latitude species
+2. Open GBIF map panel
+3. Enable split view with assessment date as split
+4. Compare left (pre-assessment) vs. right (post-assessment) distributions
+5. Note elevation or latitude shifts
+
+**Output**: Visual evidence of range shifts for IUCN reassessment or climate vulnerability analysis.
+
+<Note>
+Range shift analysis requires caution—apparent shifts may reflect observer bias (more birders at higher elevations recently) rather than true species movements. Verify with controlled survey data when possible.
+</Note>
+
+## Data Quality Considerations
+
+### Taxonomic Accuracy
+
+GBIF observations rely on user identifications, which vary in quality:
+
+- **iNaturalist**: Community-verified "Research Grade" observations (80-90% accuracy)
+- **eBird**: Expert birders + automated quality filters (95%+ accuracy)
+- **Museum specimens**: Expert taxonomist identifications (98%+ accuracy)
+- **Casual observations**: Unverified sightings (variable accuracy)
+
+<Info>
+The dashboard does not filter by verification status—use your judgment when interpreting observation counts. Species with distinctive features (large mammals, colorful birds) have higher ID accuracy than cryptic taxa (fungi, invertebrates).
+</Info>
+
+### Spatial Biases
+
+Occurrence data is not randomly sampled:
+
+- **Accessibility bias**: Roads, trails, and cities overrepresented
+- **Charisma bias**: Large, colorful, or vocal species oversampled
+- **Seasonality bias**: Breeding season observations dominate
+- **Observer bias**: Protected areas and tourist destinations concentrated
+
+<Tip>
+When using occurrence data for distribution modeling or habitat analysis, apply bias correction techniques like target-group backgrounds or spatial thinning to account for non-random sampling.
+</Tip>
+
+### Temporal Coverage
+
+Observation effort has grown exponentially:
+
+- **Pre-2000**: Mostly museum specimens and professional surveys
+- **2000-2010**: Early citizen science (eBird launch 2002)
+- **2010-2020**: Smartphone boom (iNaturalist growth)
+- **2020+**: COVID-19 outdoor recreation spike
+
+<Note>
+When comparing observation counts over time, normalize by total GBIF records per year to account for platform growth. A species with 100 obs in 2010 vs. 1,000 in 2020 may have stable reporting rates after normalization.
+</Note>
+
+### Coordinate Precision
+
+GPS uncertainty varies by collection method:
+
+- **Modern smartphones**: 5-10m accuracy (iNaturalist, eBird)
+- **Consumer GPS units**: 10-50m accuracy (wildlife trackers)
+- **Gazetteer coordinates**: 1-10km accuracy (museum specimens with "collected near town X")
+- **Centroid coordinates**: 10-100km accuracy (country/state centroids)
+
+<Tip>
+Use the GPS uncertainty filter in the map panel to exclude low-precision records for fine-scale analyses. For species distribution modeling, ≤1km uncertainty is generally acceptable.
+</Tip>
+
+## API Integration Details
+
+### Occurrence API
+
+The dashboard queries GBIF's occurrence search API:
+
+```
+GET https://api.gbif.org/v1/occurrence/search
+  ?speciesKey={key}
+  &hasCoordinate=true
+  &hasGeospatialIssue=false
+  &limit={1-300}
+  &offset={0-n}
+```
+
+**Response**: GeoJSON feature collection with occurrence metadata
+
+### Species Match API
+
+Scientific name resolution:
+
+```
+GET https://api.gbif.org/v1/species/match
+  ?name={scientific_name}
+```
+
+**Response**: Backbone taxonomy match with confidence scores
+
+### Rate Limiting
+
+- **Occurrence API**: 300 records per request, 10 requests/second
+- **Species Match API**: 100 requests/second
+- **CSV export**: Bulk download (unlimited, no rate limit)
+
+<Info>
+The dashboard uses pre-computed CSV exports for species-level counts (fast, no API calls) and real-time occurrence queries for map displays (on-demand, paginated).
+</Info>
+
+## CSV Pre-Computation
+
+To avoid API rate limits, the dashboard pre-computes occurrence counts:
+
+### Weekly Export Process
+
+1. **Fetch all Red List species**: ~160,000 species from IUCN API
+2. **Match to GBIF backbone**: Resolve scientific names
+3. **Query occurrence counts**: For each matched species key
+4. **Compute metrics**: Total obs, obs since assessment, distribution bins
+5. **Write CSV**: One row per species with all GBIF metrics
+6. **Upload to dashboard**: Replace previous week's data
+
+### CSV Schema
+
+```csv
+sis_taxon_id,scientific_name,gbif_species_key,gbif_occurrence_count,gbif_observations_after_assessment_year
+12345,"Panthera tigris",2435099,24567,892
+```
+
+This approach:
+- ✅ Handles 160K species instantly
+- ✅ No API throttling issues
+- ✅ Consistent snapshot of GBIF data
+- ❌ Weekly lag for new observations (acceptable tradeoff)
+
+<Note>
+If you need real-time occurrence counts, use the GBIF website directly. The dashboard prioritizes fast performance for bulk analysis over up-to-the-minute freshness.
+</Note>
+
+## Future Enhancements
+
+Planned GBIF integration improvements:
+
+- **Download DOI links**: Generate citable GBIF occurrence datasets
+- **Biodiversity metrics**: Alpha diversity, endemic richness per country
+- **Temporal trends**: Observation growth rates per species
+- **Image galleries**: Direct iNaturalist photo embedding
+- **Audio players**: eBird/Xeno-canto sound integration
+
+<Tip>
+Submit feature requests via GitHub issues if you need specific GBIF data layers for your conservation workflow.
+</Tip>

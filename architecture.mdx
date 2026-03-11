@@ -1,0 +1,551 @@
+---
+title: Architecture
+description: How the Red List Dashboard integrates IUCN and GBIF data at scale
+---
+
+The Red List Dashboard combines pre-computed datasets with live API queries to deliver a responsive experience while handling millions of species records.
+
+## System Overview
+
+```
+Frontend: Next.js 16 + React 19 + Tailwind CSS
+Maps: React-Leaflet with OpenStreetMap
+Charts: Recharts
+
+Data Flow:
+┌─────────────────┐     ┌─────────────────┐
+│  IUCN Red List  │────▶│  Local JSON     │────▶ API Routes
+│  (pre-cached)   │     │  /data/*.json   │
+└─────────────────┘     └─────────────────┘
+                                              ↓
+┌─────────────────┐                      Dashboard UI
+│  GBIF API       │──────────────────────────▶
+│  (live queries) │
+└─────────────────┘
+```
+
+## Next.js Project Structure
+
+<CodeGroup>
+
+```bash Directory Layout
+app/
+├── src/
+│   ├── app/                    # Next.js 16 App Router
+│   │   ├── page.tsx           # Main dashboard page
+│   │   ├── layout.tsx         # Root layout with theme provider
+│   │   └── api/               # API routes
+│   │       ├── redlist/       # Red List data endpoints
+│   │       │   ├── species/route.ts
+│   │       │   ├── stats/route.ts
+│   │       │   └── trends/route.ts
+│   │       ├── species/route.ts      # GBIF species data
+│   │       ├── occurrences/route.ts  # GBIF occurrence maps
+│   │       └── literature/route.ts   # OpenAlex papers
+│   ├── components/
+│   │   ├── redlist/           # Dashboard components
+│   │   │   ├── RedListView.tsx
+│   │   │   ├── TaxaSummary.tsx
+│   │   │   └── FilterBarChart.tsx
+│   │   ├── WorldMap.tsx       # Country-level filtering
+│   │   └── OccurrenceMapRow.tsx  # Species occurrence maps
+│   ├── lib/
+│   │   ├── data-utils.ts      # CSV parsing, filtering
+│   │   ├── prioritization.ts  # Reassessment scoring
+│   │   └── trend-analysis.ts  # Observation trend detection
+│   ├── hooks/
+│   │   └── useFilterParams.ts # URL-synced filter state
+│   └── config/
+│       └── taxa.ts            # Taxonomic group configuration
+└── data/                      # Pre-computed datasets
+    ├── redlist-*.json         # IUCN assessment data
+    └── gbif-*.csv             # GBIF occurrence counts
+```
+
+</CodeGroup>
+
+## Data Architecture
+
+### 1. IUCN Red List Integration
+
+The dashboard uses pre-downloaded Red List data stored as JSON files, one per taxonomic group.
+
+<CodeGroup>
+
+```typescript Taxa Configuration
+// app/src/config/taxa.ts
+export interface TaxonConfig {
+  id: string;
+  name: string;
+  apiEndpoint: string;
+  estimatedDescribed: number;
+  dataFile: string;           // Red List JSON
+  gbifDataFile: string;       // GBIF CSV
+  gbifClassKey?: number;      // For GBIF filtering
+  color: string;
+}
+
+export const TAXA: TaxonConfig[] = [
+  {
+    id: "mammalia",
+    name: "Mammals",
+    apiEndpoint: "class/Mammalia",
+    estimatedDescribed: 6819,
+    dataFile: "redlist-mammalia.json",
+    gbifDataFile: "gbif-mammalia.csv",
+    gbifKingdomKey: 1,
+    gbifClassKey: 359,
+    color: "#f97316",
+  },
+  // ... 7 more taxa
+];
+```
+
+```typescript Species Data Model
+// app/src/app/api/redlist/species/route.ts
+interface Species {
+  sis_taxon_id: number;
+  assessment_id: number;
+  scientific_name: string;
+  common_name?: string | null;
+  family: string | null;
+  category: string;                    // EX, EW, CR, EN, VU, NT, LC, DD
+  assessment_date: string | null;
+  year_published: string;
+  url: string;
+  population_trend: string | null;
+  countries: string[];                 // ISO alpha-2 codes
+  assessment_count: number;
+  previous_assessments: PreviousAssessment[];
+  
+  // GBIF enrichment (from CSV)
+  gbif_species_key?: number;
+  gbif_occurrence_count?: number;
+  gbif_observations_after_assessment_year?: number | null;
+}
+```
+
+</CodeGroup>
+
+### 2. GBIF Data Integration
+
+GBIF data is integrated through two mechanisms:
+
+#### Pre-computed CSV Files
+
+For fast initial loads, GBIF occurrence counts are pre-computed and stored as CSV files:
+
+<CodeGroup>
+
+```typescript CSV Parsing
+// app/src/lib/data-utils.ts
+export function parseGbifCsvLine(
+  line: string,
+  opts: { hasScientificName: boolean; hasSinceAssessment: boolean }
+): SpeciesRecord {
+  // CSV format: species_key, observations_total, scientific_name,
+  //             common_name, observations_after_assessment_year
+  
+  const firstComma = line.indexOf(",");
+  const secondComma = line.indexOf(",", firstComma + 1);
+  const thirdComma = line.indexOf(",", secondComma + 1);
+
+  const species_key = parseInt(line.slice(0, firstComma), 10);
+  const occurrence_count = parseInt(line.slice(firstComma + 1, secondComma), 10);
+  const scientific_name = opts.hasScientificName
+    ? line.slice(secondComma + 1, thirdComma) || undefined
+    : undefined;
+
+  // Extract post-assessment observation count
+  let observations_after_assessment_year: number | null = null;
+  if (opts.hasSinceAssessment) {
+    const lastComma = line.lastIndexOf(",");
+    const sinceStr = line.slice(lastComma + 1).trim();
+    if (sinceStr) {
+      const parsed = parseInt(sinceStr, 10);
+      if (!isNaN(parsed)) observations_after_assessment_year = parsed;
+    }
+  }
+
+  return { species_key, occurrence_count, observations_after_assessment_year };
+}
+```
+
+</CodeGroup>
+
+#### Live GBIF Queries
+
+When users apply filters (basis of record, coordinate uncertainty, data source), the dashboard queries the GBIF API in real-time:
+
+<CodeGroup>
+
+```typescript Live GBIF Query
+// app/src/app/api/species/route.ts
+async function handleLiveRequest(taxon: TaxonConfig, filters) {
+  // Use GBIF occurrence search with facets
+  const gbifParams = new URLSearchParams({
+    facet: "speciesKey",
+    facetLimit: "500000",
+    limit: "0",
+    hasCoordinate: "true",
+    hasGeospatialIssue: "false",
+  });
+
+  // Add filters
+  if (basisOfRecord === "HUMAN_OBSERVATION") {
+    gbifParams.set("basisOfRecord", "HUMAN_OBSERVATION");
+  }
+  
+  if (maxUncertainty) {
+    gbifParams.set("coordinateUncertaintyInMeters", `*,${maxUncertainty}`);
+  }
+
+  // Filter by taxonomic group
+  if (taxon.gbifClassKey) {
+    gbifParams.set("classKey", taxon.gbifClassKey.toString());
+  }
+
+  const response = await fetch(
+    `https://api.gbif.org/v1/occurrence/search?${gbifParams}`
+  );
+  
+  // Extract species counts from facets
+  const data = await response.json();
+  const speciesFacets = data.facets?.find(f => f.field === "SPECIES_KEY");
+  
+  return speciesFacets.counts.map(facet => ({
+    speciesKey: parseInt(facet.name),
+    count: facet.count,
+  }));
+}
+```
+
+</CodeGroup>
+
+### 3. Occurrence Map Data
+
+When users expand a species row to view the occurrence map, the dashboard fetches GeoJSON data:
+
+<CodeGroup>
+
+```typescript Occurrence Endpoint
+// app/src/app/api/occurrences/route.ts
+export async function GET(request: NextRequest) {
+  const speciesKey = searchParams.get("speciesKey");
+  const country = searchParams.get("country");
+  const limit = Math.min(parseInt(searchParams.get("limit") || "500"), 5000);
+
+  const baseParams = new URLSearchParams({
+    speciesKey,
+    hasCoordinate: "true",
+    hasGeospatialIssue: "false",
+  });
+
+  if (country) {
+    baseParams.set("country", country.toUpperCase());
+  }
+
+  // Fetch paginated records from GBIF
+  const { results, totalCount } = await fetchPaginated(baseParams, limit);
+
+  // Convert to GeoJSON
+  const features = results
+    .filter(r => r.decimalLatitude != null && r.decimalLongitude != null)
+    .map(r => ({
+      type: "Feature",
+      properties: {
+        gbifID: r.key,
+        species: r.species || r.scientificName,
+        eventDate: r.eventDate,
+        basisOfRecord: r.basisOfRecord,
+        country: r.country,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [r.decimalLongitude, r.decimalLatitude],
+      },
+    }));
+
+  return NextResponse.json({
+    type: "FeatureCollection",
+    features,
+    metadata: { speciesKey, count: features.length, total: totalCount },
+  });
+}
+```
+
+</CodeGroup>
+
+## Frontend Architecture
+
+### State Management
+
+The dashboard uses React hooks and URL search params for state management:
+
+<CodeGroup>
+
+```typescript URL-Synced Filters
+// app/src/hooks/useFilterParams.ts
+export function useFilterParams() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // Parse filters from URL
+  const selectedTaxa = useMemo(() => {
+    const taxa = searchParams.get("taxa");
+    return taxa ? new Set(taxa.split(",")) : new Set<string>();
+  }, [searchParams]);
+
+  const selectedCategories = useMemo(() => {
+    const cats = searchParams.get("cat");
+    return cats ? new Set(cats.split(",")) : new Set<string>();
+  }, [searchParams]);
+
+  // Update URL when filters change
+  const setSelectedCategories = useCallback((cats: Set<string>) => {
+    const params = new URLSearchParams(searchParams);
+    if (cats.size > 0) {
+      params.set("cat", Array.from(cats).join(","));
+    } else {
+      params.delete("cat");
+    }
+    router.push(`${pathname}?${params.toString()}`);
+  }, [searchParams, router, pathname]);
+
+  return {
+    selectedTaxa,
+    selectedCategories,
+    setSelectedCategories,
+    // ... other filters
+  };
+}
+```
+
+```typescript Dashboard Component
+// app/src/components/redlist/RedListView.tsx
+export default function RedListView() {
+  const {
+    selectedTaxa,
+    selectedCategories,
+    setSelectedCategories,
+    searchFilter,
+    setSearchFilter,
+  } = useFilterParams();
+
+  // Fetch species data
+  const [species, setSpecies] = useState<Species[]>([]);
+  
+  useEffect(() => {
+    fetch("/api/redlist/species?taxon=all")
+      .then(res => res.json())
+      .then(data => setSpecies(data.species));
+  }, []);
+
+  // Client-side filtering
+  const filteredSpecies = useMemo(() => {
+    return species.filter(s => {
+      const matchesCategory = selectedCategories.size === 0 
+        || selectedCategories.has(s.category);
+      const matchesSearch = !searchFilter 
+        || s.scientific_name.toLowerCase().includes(searchFilter);
+      return matchesCategory && matchesSearch;
+    });
+  }, [species, selectedCategories, searchFilter]);
+
+  return (/* ... */);
+}
+```
+
+</CodeGroup>
+
+### Chart Interactions
+
+Charts use Recharts with custom click handlers for multi-select filtering:
+
+<CodeGroup>
+
+```typescript Interactive Charts
+// app/src/components/redlist/FilterBarChart.tsx
+interface FilterBarChartProps {
+  data: Array<{ code: string; count: number; color: string }>;
+  selectedItems: Set<string>;
+  onBarClick: (data: any, event: React.MouseEvent) => void;
+}
+
+export default function FilterBarChart({ 
+  data, 
+  selectedItems, 
+  onBarClick 
+}: FilterBarChartProps) {
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={data}>
+        <Bar 
+          dataKey="count" 
+          onClick={onBarClick}
+          cursor="pointer"
+        >
+          {data.map((entry) => (
+            <Cell
+              key={entry.code}
+              fill={entry.color}
+              opacity={selectedItems.has(entry.code) ? 1 : 0.3}
+            />
+          ))}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+```
+
+```typescript Multi-Select Handler
+// app/src/components/redlist/RedListView.tsx
+const handleCategoryClick = (data: { payload?: { code?: string } }, event: React.MouseEvent) => {
+  const code = data.payload?.code;
+  if (!code) return;
+  
+  const isMultiSelect = event.metaKey || event.ctrlKey;
+  
+  setSelectedCategories(prev => {
+    if (isMultiSelect) {
+      // Toggle in/out of set
+      const next = new Set(prev);
+      if (next.has(code)) {
+        next.delete(code);
+      } else {
+        next.add(code);
+      }
+      return next;
+    } else {
+      // Single select: toggle off if already selected, otherwise replace
+      if (prev.size === 1 && prev.has(code)) {
+        return new Set();
+      }
+      return new Set([code]);
+    }
+  });
+};
+```
+
+</CodeGroup>
+
+## Performance Optimizations
+
+### 1. Pre-computed Stats
+
+Stats are computed server-side and cached for fast initial page load:
+
+```typescript
+// app/src/app/api/redlist/stats/route.ts
+export async function GET() {
+  const data = loadPrecomputedData("all");
+  
+  // Compute category distribution
+  const byCategory = {};
+  data.species.forEach(s => {
+    byCategory[s.category] = (byCategory[s.category] || 0) + 1;
+  });
+
+  return NextResponse.json({
+    totalAssessed: data.species.length,
+    byCategory,
+    // ... other stats
+  }, { headers: CACHE_1H });
+}
+```
+
+### 2. Client-Side Memoization
+
+Heavy computations are memoized to avoid re-renders:
+
+```typescript
+const filteredSpecies = useMemo(() => {
+  return species.filter(s => {
+    // Complex filtering logic
+  });
+}, [species, selectedCategories, selectedYearRanges]);
+
+const priorityMap = useMemo(() => {
+  const map = new Map();
+  for (const s of species) {
+    map.set(s.sis_taxon_id, computePriority(s));
+  }
+  return map;
+}, [species]);
+```
+
+### 3. Dynamic Imports
+
+Heavy components are loaded on-demand:
+
+```typescript
+// app/src/app/page.tsx
+const RedListView = dynamic(
+  () => import("../components/redlist/RedListView"),
+  {
+    loading: () => <Spinner />,
+  }
+);
+
+const FilterBarChart = dynamic(
+  () => import("./FilterBarChart"),
+  { ssr: false }  // Recharts is ~200KB
+);
+```
+
+## Deployment
+
+The dashboard is deployed on Vercel with automatic builds:
+
+<CodeGroup>
+
+```json Vercel Configuration
+// vercel.json
+{
+  "buildCommand": "cd app && npm install && npm run build",
+  "outputDirectory": "app/.next"
+}
+```
+
+```typescript Next.js Config
+// app/next.config.ts
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  /* config options here */
+};
+
+export default nextConfig;
+```
+
+</CodeGroup>
+
+## Key Design Decisions
+
+<CardGroup cols={2}>
+  <Card title="Hybrid Data Strategy" icon="database">
+    Pre-cached files for speed, live APIs for flexibility
+  </Card>
+  <Card title="URL State" icon="link">
+    Shareable filter combinations via search params
+  </Card>
+  <Card title="Client-Side Filtering" icon="filter">
+    Fast, responsive UI with 170K+ species in memory
+  </Card>
+  <Card title="Progressive Enhancement" icon="layer-group">
+    Core data loads first, images/maps load on-demand
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore all API endpoints
+  </Card>
+  <Card title="Installation Guide" icon="download" href="/guides/installation">
+    Set up your development environment
+  </Card>
+</CardGroup>

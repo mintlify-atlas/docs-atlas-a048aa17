@@ -1,0 +1,405 @@
+---
+title: Configuration
+description: Environment variables, taxa settings, and customization options
+---
+
+The Red List Dashboard can be customized through environment variables and taxa configuration files to suit your specific needs.
+
+## Environment Variables
+
+### Required Variables
+
+Create a `.env.local` file in the `app` directory with the following variables:
+
+```bash
+# IUCN Red List API Key (required for data fetching scripts)
+RED_LIST_API_KEY=your_iucn_api_key_here
+```
+
+<Note>
+  Obtain your IUCN Red List API key from [https://apiv3.iucnredlist.org/api/v3/token](https://apiv3.iucnredlist.org/api/v3/token)
+</Note>
+
+### Optional Variables
+
+The dashboard supports additional optional configuration:
+
+```bash
+# Node environment
+NODE_ENV=development
+
+# Custom port (default: 3000)
+PORT=3000
+
+# Next.js telemetry (set to 1 to disable)
+NEXT_TELEMETRY_DISABLED=0
+```
+
+### Environment Files
+
+Next.js supports multiple environment file types with different precedence:
+
+| File | Purpose | Git Tracking |
+|------|---------|--------------|
+| `.env` | Default values for all environments | Can be committed |
+| `.env.local` | Local overrides (highest priority) | **Never commit** |
+| `.env.production` | Production-only variables | Can be committed |
+| `.env.development` | Development-only variables | Can be committed |
+
+<Warning>
+  Never commit `.env.local` to version control as it may contain sensitive API keys. This file is automatically excluded by `.gitignore`.
+</Warning>
+
+## Taxa Configuration
+
+### Main Taxa Groups
+
+The dashboard is configured to display 8 major taxonomic groups. These are defined in the data scripts and component configuration:
+
+| Taxa ID | Display Name | Estimated Described Species | Color |
+|---------|--------------|----------------------------|-------|
+| `mammalia` | Mammals | 6,819 | Orange (#f97316) |
+| `aves` | Birds | 11,185 | Blue (#3b82f6) |
+| `reptilia` | Reptiles | 12,502 | Lime (#84cc16) |
+| `amphibia` | Amphibians | 8,918 | Teal (#14b8a6) |
+| `fishes` | Fishes | 37,288 | Cyan (#06b6d4) |
+| `invertebrates` | Invertebrates | 1,508,442 | Stone (#78716c) |
+| `plantae` | Plants | 426,132 | Green (#22c55e) |
+| `fungi` | Fungi | 162,653 | Amber (#d97706) |
+
+### Composite Taxa Groups
+
+Some display groups aggregate multiple taxonomic classes:
+
+**Fishes** combines:
+- `actinopterygii` - Ray-finned Fishes
+- `chondrichthyes` - Sharks & Rays
+
+**Invertebrates** combines:
+- `insecta` - Insects
+- `arachnida` - Arachnids
+- `gastropoda` - Snails & Slugs
+- `bivalvia` - Bivalves
+- `malacostraca` - Crustaceans
+- `anthozoa` - Corals & Anemones
+
+**Fungi** combines:
+- `ascomycota` - Sac Fungi
+- `basidiomycota` - Mushrooms (Club Fungi)
+
+### IUCN Categories
+
+The dashboard uses standardized IUCN Red List categories:
+
+| Code | Full Name | Description |
+|------|-----------|-------------|
+| `EX` | Extinct | No surviving individuals |
+| `EW` | Extinct in the Wild | Only survives in captivity |
+| `CR` | Critically Endangered | Extremely high risk of extinction |
+| `EN` | Endangered | High risk of extinction |
+| `VU` | Vulnerable | High risk of endangerment |
+| `NT` | Near Threatened | Likely to become endangered soon |
+| `LC` | Least Concern | Lowest risk category |
+| `DD` | Data Deficient | Inadequate information to assess |
+| `NE` | Not Evaluated | Not yet assessed |
+
+### Legacy Category Mapping
+
+The dashboard automatically normalizes legacy IUCN categories:
+
+| Legacy Code | Modern Equivalent |
+|-------------|-------------------|
+| `LR/nt` | `NT` (Near Threatened) |
+| `LR/lc` | `LC` (Least Concern) |
+| `LR/cd` | `NT` (Near Threatened) |
+
+This ensures consistent display of historical assessments that used the older "Lower Risk" classification.
+
+## Data File Configuration
+
+### Expected File Locations
+
+All data files should be placed in the `app/data/` directory:
+
+**IUCN Red List Files:**
+```
+app/data/redlist-plantae.json
+app/data/redlist-mammalia.json
+app/data/redlist-aves.json
+app/data/redlist-reptilia.json
+app/data/redlist-amphibia.json
+app/data/redlist-actinopterygii.json
+app/data/redlist-chondrichthyes.json
+app/data/redlist-insecta.json
+app/data/redlist-arachnida.json
+app/data/redlist-gastropoda.json
+app/data/redlist-bivalvia.json
+app/data/redlist-malacostraca.json
+app/data/redlist-anthozoa.json
+app/data/redlist-ascomycota.json
+app/data/redlist-basidiomycota.json
+```
+
+**GBIF Occurrence Files:**
+```
+app/data/gbif-plantae.csv
+app/data/gbif-mammalia.csv
+app/data/gbif-aves.csv
+app/data/gbif-reptilia.csv
+app/data/gbif-amphibia.csv
+app/data/gbif-fishes.csv
+app/data/gbif-invertebrates.csv
+app/data/gbif-fungi.csv
+```
+
+**Summary File:**
+```
+app/data/taxa-summary.json
+```
+
+### Data File Format
+
+**Red List JSON Structure:**
+```json
+{
+  "species": [
+    {
+      "sis_taxon_id": 12345,
+      "assessment_id": 67890,
+      "scientific_name": "Homo sapiens",
+      "family": "Hominidae",
+      "category": "LC",
+      "assessment_date": "2023-06-15",
+      "year_published": "2023",
+      "url": "https://www.iucnredlist.org/species/...",
+      "population_trend": "Increasing",
+      "countries": ["US", "CA", "MX"],
+      "assessment_count": 3,
+      "previous_assessments": [
+        {
+          "year": "2018",
+          "assessment_id": 54321,
+          "category": "LC"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "totalSpecies": 6819,
+    "fetchedAt": "2026-03-11T12:00:00.000Z",
+    "pagesProcessed": 34,
+    "lastPage": 34,
+    "byCategory": {
+      "CR": 254,
+      "EN": 568,
+      "VU": 1289,
+      "NT": 423,
+      "LC": 3987,
+      "DD": 298
+    },
+    "complete": true,
+    "taxonId": "mammalia"
+  }
+}
+```
+
+**GBIF CSV Structure:**
+```csv
+species_key,observations_total,scientific_name,common_name,observations_after_assessment_year
+2435098,1523789,Homo sapiens,Human,45231
+5219243,892156,Panthera leo,Lion,12056
+```
+
+## GBIF Query Configuration
+
+### Basis of Record Filters
+
+The GBIF data scripts use specific basis of record filters to ensure high-quality wild observation data:
+
+**Included:**
+- `HUMAN_OBSERVATION` - iNaturalist, eBird, citizen science
+- `MACHINE_OBSERVATION` - Camera traps, acoustic sensors
+- `OCCURRENCE` - Generic occurrence records
+- `MATERIAL_SAMPLE` - DNA/tissue samples
+- `OBSERVATION` - Generic observations
+
+**Excluded:**
+- `FOSSIL_SPECIMEN` - Not relevant for current conservation
+- `MATERIAL_CITATION` - Literature references (often duplicates)
+- `PRESERVED_SPECIMEN` - Museum collections (historical)
+- `LIVING_SPECIMEN` - Zoo and botanical garden records
+
+### GBIF Taxa Mapping
+
+The scripts query GBIF using specific taxonomic keys:
+
+| Dashboard Taxa | GBIF Query Type | GBIF Key(s) |
+|---------------|-----------------|-------------|
+| Plants | Kingdom | 6 |
+| Fungi | Kingdom | 5 |
+| Mammals | Class | 359 |
+| Birds | Class | 212 |
+| Reptiles | Class | 11592253, 11493978, 11418114 |
+| Amphibians | Class | 131 |
+| Fishes | Order + Class | 45 orders + classes 121, 120 |
+| Invertebrates | Class | 216, 367, 225, 137, 229, 206 |
+
+<Note>
+  Fishes use multiple order keys because ray-finned fishes span numerous orders without a single parent taxon in GBIF's taxonomy.
+</Note>
+
+## API Rate Limits
+
+### IUCN Red List API
+
+- **Rate Limit:** Not publicly documented, but conservative delays are recommended
+- **Retry Strategy:** 3 attempts with exponential backoff (5s, 10s, 15s)
+- **Delays:** 1000ms between pages, 500ms between assessment detail batches
+
+### GBIF API
+
+- **Rate Limit:** No strict limit, but be respectful
+- **Delays:** 200ms between requests, 50ms between validation batches
+- **Batch Size:** 500 concurrent species lookups per batch
+
+## Performance Tuning
+
+### Script Configuration Constants
+
+You can adjust these constants in the data scripts for different performance characteristics:
+
+**`fetch-redlist-species.ts`:**
+```typescript
+const PAGE_DELAY = 1000;        // ms between page fetches
+const BATCH_DELAY = 500;        // ms between assessment batches
+const BATCH_SIZE = 5;           // concurrent assessment requests
+const MAX_RETRIES = 3;          // retries on rate limit
+const SAVE_INTERVAL = 1;        // save every N pages
+```
+
+**`fetch-gbif-species.ts`:**
+```typescript
+const REQUEST_DELAY = 200;                     // ms between API requests
+const SPECIES_VALIDATION_BATCH_SIZE = 500;     // concurrent species lookups
+const SPECIES_VALIDATION_DELAY = 50;           // ms between batches
+```
+
+<Warning>
+  Increasing batch sizes or reducing delays may trigger API rate limits. The default values are conservative and respectful of API resources.
+</Warning>
+
+## Next.js Configuration
+
+The dashboard uses a minimal Next.js configuration in `app/next.config.ts`:
+
+```typescript
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  /* config options here */
+};
+
+export default nextConfig;
+```
+
+You can extend this with additional Next.js options:
+
+```typescript
+const nextConfig: NextConfig = {
+  // Enable React strict mode
+  reactStrictMode: true,
+  
+  // Configure image domains for external images
+  images: {
+    domains: ['inaturalist-open-data.s3.amazonaws.com'],
+  },
+  
+  // Add custom headers
+  async headers() {
+    return [
+      {
+        source: '/api/:path*',
+        headers: [
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+        ],
+      },
+    ];
+  },
+};
+```
+
+## Customization Examples
+
+### Adding a New Taxon
+
+To add a new taxonomic group:
+
+<Steps>
+  <Step title="Update taxa configuration">
+    Add your taxon to the `TAXA_CONFIG` in relevant scripts:
+    
+    ```typescript
+    const TAXA_CONFIG = {
+      // ... existing taxa
+      mycetozoa: {
+        id: "mycetozoa",
+        name: "Slime Molds",
+        apiEndpoint: "phylum/Mycetozoa",
+        dataFile: "redlist-mycetozoa.json",
+        gbifKingdomKey: 1,
+        gbifPhylumKey: 12345,
+      }
+    };
+    ```
+  </Step>
+
+  <Step title="Fetch the data">
+    ```bash
+    npx tsx scripts/fetch-redlist-species.ts mycetozoa
+    npx tsx scripts/fetch-gbif-species.ts mycetozoa
+    ```
+  </Step>
+
+  <Step title="Update summary generation">
+    Add your taxon to the `TAXA` array in `generate-taxa-summary.ts`
+  </Step>
+
+  <Step title="Regenerate summary">
+    ```bash
+    npx tsx scripts/generate-taxa-summary.ts
+    ```
+  </Step>
+</Steps>
+
+### Changing Assessment Age Threshold
+
+The dashboard highlights assessments older than 10 years. To change this threshold:
+
+Edit `app/scripts/generate-taxa-summary.ts`:
+
+```typescript
+// Current: 10 years
+const currentYear = new Date().getFullYear();
+const outdated = allSpecies.filter((s) => {
+  if (!s.assessment_date) return false;
+  const assessmentYear = new Date(s.assessment_date).getFullYear();
+  return currentYear - assessmentYear > 10; // Change this value
+}).length;
+```
+
+Then regenerate the summary:
+```bash
+npx tsx scripts/generate-taxa-summary.ts
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Data Scripts" icon="database" href="/guides/data-scripts">
+    Learn how to fetch and process data with these configurations
+  </Card>
+  
+  <Card title="Deployment" icon="rocket" href="/guides/deployment">
+    Deploy your configured dashboard to production
+  </Card>
+</CardGroup>

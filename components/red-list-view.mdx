@@ -1,0 +1,188 @@
+---
+title: "RedListView"
+description: "Main dashboard component for exploring IUCN Red List species data"
+---
+
+The `RedListView` component is the primary container for the Red List Dashboard. It provides comprehensive filtering, sorting, and visualization of species assessment data.
+
+## Features
+
+- **Multi-dimensional filtering**: Category, year, country, GBIF observations, search
+- **Cross-filtering**: Charts update dynamically based on active filters
+- **Pagination**: 10 species per page with navigation
+- **Priority scoring**: Automated prioritization based on assessment age and data availability
+- **Species pinning**: Star species for custom curation
+- **Expandable details**: GBIF maps, literature search, CITES data, assessment history
+
+## Usage
+
+```tsx
+import RedListView from "@/components/redlist/RedListView";
+
+export default function Page() {
+  return <RedListView />;
+}
+```
+
+The component manages its own state and URL parameters — no props required.
+
+## Component Structure
+
+<CodeGroup>
+```tsx redlist/RedListView.tsx
+"use client";
+
+import dynamic from "next/dynamic";
+import { useFilterParams } from "@/hooks/useFilterParams";
+
+const OccurrenceMapRow = dynamic(
+  () => import("../OccurrenceMapRow"),
+  { ssr: false }
+);
+
+export default function RedListView() {
+  const {
+    selectedTaxa,
+    selectedCategories,
+    setSelectedCategories,
+    searchFilter,
+    setSearchFilter,
+  } = useFilterParams();
+  
+  // Component logic...
+}
+```
+</CodeGroup>
+
+## Key Interfaces
+
+<ParamField path="Species" type="interface">
+  Species record from the Red List API
+  
+  <Expandable title="properties">
+    <ResponseField name="sis_taxon_id" type="number" required>
+      Species identifier
+    </ResponseField>
+    <ResponseField name="assessment_id" type="number" required>
+      Assessment identifier
+    </ResponseField>
+    <ResponseField name="scientific_name" type="string" required>
+      Species scientific name
+    </ResponseField>
+    <ResponseField name="common_name" type="string | null">
+      Species common name
+    </ResponseField>
+    <ResponseField name="category" type="string" required>
+      IUCN Red List category (e.g., "CR", "EN", "VU")
+    </ResponseField>
+    <ResponseField name="assessment_date" type="string | null">
+      ISO date of assessment
+    </ResponseField>
+    <ResponseField name="countries" type="string[]" required>
+      ISO 3166-1 alpha-2 country codes
+    </ResponseField>
+    <ResponseField name="gbif_species_key" type="number | undefined">
+      GBIF species identifier
+    </ResponseField>
+    <ResponseField name="gbif_occurrence_count" type="number | undefined">
+      Total GBIF occurrence records
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="StatsResponse" type="interface">
+  Pre-computed statistics from the API
+  
+  <Expandable title="properties">
+    <ResponseField name="totalAssessed" type="number" required>
+      Total number of assessed species
+    </ResponseField>
+    <ResponseField name="byCategory" type="CategoryStats[]" required>
+      Species counts per Red List category
+    </ResponseField>
+    <ResponseField name="yearRanges" type="YearRangeItem[]">
+      Species counts by assessment age
+    </ResponseField>
+    <ResponseField name="obsRanges" type="ObsRangeItem[]">
+      Species counts by GBIF observation count
+    </ResponseField>
+    <ResponseField name="countryCounts" type="Record<string, number>">
+      Species counts per country (ISO alpha-2 codes)
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+## Filter Behavior
+
+The component implements **cross-filtering**: when you select a filter, other charts update to show the distribution within the filtered subset.
+
+### Example: Category Filter
+
+When you click "CR" (Critically Endangered):
+1. Species table shows only CR species
+2. Year range chart shows when CR species were assessed
+3. Country map highlights countries with CR species
+4. GBIF observations chart shows observation counts for CR species
+
+### Multi-select
+
+Hold **Cmd/Ctrl** and click to select multiple items in any filter chart or the map.
+
+## Sorting
+
+Click column headers to sort:
+
+- **Priority** (default): Automated score based on assessment age, GBIF data, and literature
+- **Year**: Assessment date (oldest/newest first)
+- **Category**: Threat level (most/least threatened)
+- **New GBIF**: GBIF observations since last assessment
+
+## State Management
+
+Filter state is synchronized with URL search parameters:
+
+```typescript
+const {
+  selectedTaxa,         // Set<string>
+  setSelectedTaxa,
+  selectedCategories,   // Set<string>
+  setSelectedCategories,
+  searchFilter,         // string
+  setSearchFilter,
+  sortField,           // "year" | "category" | "newGbif" | "priority" | null
+  sortDirection,       // "asc" | "desc"
+  setSort,
+} = useFilterParams();
+```
+
+URLs are shareable — copy the URL to share a filtered view.
+
+## Performance Optimization
+
+### Lazy Loading
+Charts and maps are dynamically imported to reduce initial bundle size:
+
+```tsx
+const FilterBarChart = dynamic(
+  () => import("./FilterBarChart"),
+  { ssr: false, loading: () => <div className="h-full animate-pulse" /> }
+);
+```
+
+### Progressive Enhancement
+1. Stats API loads first (fast, ~3KB)
+2. Charts render with pre-computed data
+3. Species data loads in background (~35MB)
+4. Details fetch on-demand per page
+
+### Pagination
+Only 10 species are visible at once, with per-page API calls for:
+- iNaturalist photos
+- GBIF trends
+- OpenAlex paper counts
+
+## Related Components
+
+- [FilterBarChart](/components/charts) - Interactive filter visualizations
+- [OccurrenceMapRow](/components/occurrence-map) - Per-species GBIF occurrence maps
+- [AssessmentAssistant](/components/assessment-assistant) - Criterion B estimation

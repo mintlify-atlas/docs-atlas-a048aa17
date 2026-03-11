@@ -1,0 +1,280 @@
+---
+title: "OccurrenceMapRow"
+description: "Interactive map component for visualizing GBIF species occurrences"
+---
+
+The `OccurrenceMapRow` component displays an interactive Leaflet map with GBIF occurrence data for a single species. It includes advanced filtering, temporal animation, and iNaturalist photo integration.
+
+## Features
+
+- **Interactive map**: Pan, zoom, and click markers for GBIF details
+- **Advanced filtering**: Filter by record type, GPS uncertainty, and year range
+- **Temporal animation**: Play through observations chronologically
+- **Split view**: Compare observations before/after assessment date
+- **iNaturalist integration**: Photo filmstrip with hover previews
+- **Spatial deduplication**: Remove duplicate records in the same grid cell
+- **Basemap options**: Streets, satellite, or terrain
+
+## Usage
+
+```tsx
+import dynamic from "next/dynamic";
+
+const OccurrenceMapRow = dynamic(
+  () => import("@/components/OccurrenceMapRow"),
+  { ssr: false }
+);
+
+export default function SpeciesDetail() {
+  return (
+    <OccurrenceMapRow
+      speciesKey={123456}
+      assessmentYear={2020}
+      assessmentDate="2020-06-15T00:00:00Z"
+      mounted={true}
+    />
+  );
+}
+```
+
+<Warning>
+  Always use dynamic import with `{ ssr: false }` to prevent server-side rendering errors with Leaflet.
+</Warning>
+
+## Props
+
+<ParamField path="speciesKey" type="number" required>
+  GBIF species key (taxonKey) for fetching occurrence data
+</ParamField>
+
+<ParamField path="countryCode" type="string | null">
+  ISO 3166-1 alpha-2 country code to filter occurrences
+</ParamField>
+
+<ParamField path="mounted" type="boolean" required>
+  Whether the component is mounted (prevents SSR issues)
+</ParamField>
+
+<ParamField path="assessmentYear" type="number | null">
+  Year of IUCN Red List assessment (for temporal analysis)
+</ParamField>
+
+<ParamField path="assessmentDate" type="string | null">
+  ISO date of assessment (for split view comparison)
+</ParamField>
+
+## Filter Types
+
+### Observation Type Checkboxes
+
+Filter occurrences by `basisOfRecord`:
+
+<ParamField path="iNaturalist" type="boolean" default={true}>
+  Community science observations from iNaturalist (with photos)
+</ParamField>
+
+<ParamField path="humanOther" type="boolean" default={true}>
+  Field surveys, eBird, and other human observations
+</ParamField>
+
+<ParamField path="machineObservation" type="boolean" default={true}>
+  Camera traps, bioacoustics, remote sensing
+</ParamField>
+
+<ParamField path="preservedSpecimen" type="boolean" default={false}>
+  Museum and herbarium collections
+</ParamField>
+
+<ParamField path="materialSample" type="boolean" default={true}>
+  eDNA, tissue samples, blood, feathers
+</ParamField>
+
+<ParamField path="other" type="boolean" default={false}>
+  Fossils, living specimens, generic occurrences
+</ParamField>
+
+### GPS Uncertainty Filter
+
+Exclude low-quality coordinates:
+
+```typescript
+const UNCERTAINTY_OPTIONS = [
+  { label: "Any", value: null },
+  { label: "≤ 10m", value: 10 },
+  { label: "≤ 100m", value: 100 },
+  { label: "≤ 1km", value: 1000 },
+  { label: "≤ 10km", value: 10000 },
+  { label: "≤ 50km", value: 50000 },
+];
+```
+
+### Deduplication
+
+Remove duplicate records in the same grid cell (keeps newest):
+
+```typescript
+const DEDUP_OPTIONS = [
+  { label: "~10m", value: 0.0001 },
+  { label: "~100m", value: 0.001 },
+  { label: "~1km", value: 0.01 },
+  { label: "~10km", value: 0.1 },
+];
+```
+
+## Temporal Features
+
+### Year Range Trimmer
+
+Draggable slider to filter observations by year:
+
+```tsx
+<YearRangeTrimmer
+  features={occurrences}
+  yearRange={[minYear, maxYear]}
+  onRangeChange={setYearRange}
+  assessmentYear={2020}
+  hoveredYear={hoveredYear}
+  onHoverYear={setHoveredYear}
+/>
+```
+
+### Animation Mode
+
+Step through observations chronologically:
+
+- **Play/Pause**: Animate through dates
+- **Speed control**: 1×, 2×, 4×, 8× playback
+- **Scrub**: Drag orange line to specific year
+
+### Split View
+
+Compare observations before and after assessment:
+
+1. Click "Split" to enable split view mode
+2. Adjust slider to change cutoff date
+3. Left map shows pre-assessment occurrences
+4. Right map shows post-assessment occurrences
+
+## iNaturalist Integration
+
+The component fetches iNaturalist observations with photos:
+
+```typescript
+interface InatObservation {
+  url: string;
+  date: string | null;
+  imageUrl: string | null;
+  location: string | null;
+  observer: string | null;
+  mediaType?: "StillImage" | "Sound" | "MovingImage" | null;
+  audioUrl?: string | null;
+  gbifID?: number | null;
+}
+```
+
+Features:
+- **Photo filmstrip**: Paginated grid (10 photos per page)
+- **Hover preview**: Desktop only — shows full image and metadata
+- **Audio support**: Play sound-only observations
+- **Map integration**: Hover photo to highlight marker on map
+
+## Data Structures
+
+<ParamField path="OccurrenceFeature" type="interface">
+  GeoJSON feature for a single occurrence record
+  
+  <Expandable title="properties">
+    <ResponseField name="type" type="'Feature'" required>
+      GeoJSON type
+    </ResponseField>
+    <ResponseField name="properties" type="object" required>
+      <Expandable title="properties">
+        <ResponseField name="gbifID" type="number" required>
+          GBIF occurrence identifier
+        </ResponseField>
+        <ResponseField name="species" type="string" required>
+          Species scientific name
+        </ResponseField>
+        <ResponseField name="eventDate" type="string">
+          ISO date of observation
+        </ResponseField>
+        <ResponseField name="basisOfRecord" type="string">
+          Type of record (HUMAN_OBSERVATION, PRESERVED_SPECIMEN, etc.)
+        </ResponseField>
+        <ResponseField name="coordinateUncertaintyInMeters" type="number | null">
+          GPS accuracy in meters
+        </ResponseField>
+        <ResponseField name="year" type="number | null">
+          Year of observation
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="geometry" type="object" required>
+      <Expandable title="properties">
+        <ResponseField name="type" type="'Point'" required>
+          Geometry type
+        </ResponseField>
+        <ResponseField name="coordinates" type="[number, number]" required>
+          [longitude, latitude]
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+## Map Customization
+
+### Basemap Selection
+
+Choose from three basemap styles:
+
+```typescript
+const BASEMAP_OPTIONS = {
+  streets: {
+    label: "Streets",
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  },
+  satellite: {
+    label: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  },
+  terrain: {
+    label: "Terrain",
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+  },
+};
+```
+
+### Marker Appearance
+
+Toggle between:
+- **Color by year**: Gradient from amber (old) to green (new)
+- **Color by status**: Green (post-assessment) vs gray (pre-assessment)
+- **Shape by type**: Different shapes for observation types
+
+## Performance Considerations
+
+### Sample Size
+
+Choose sample size to balance map performance and data completeness:
+
+```typescript
+const SAMPLE_SIZE_OPTIONS = [100, 300, 500, 1000, 2000];
+```
+
+Larger samples provide more complete range data but slower rendering.
+
+### Map Syncing (Split View)
+
+Both maps in split view stay synchronized:
+
+```tsx
+<MapSync syncRef={mapSyncRef} />
+```
+
+Pan or zoom one map → the other follows automatically.
+
+## Related Components
+
+- [RedListView](/components/red-list-view) - Main container with species list
+- [AssessmentAssistant](/components/assessment-assistant) - Uses similar GBIF data for EOO/AOO

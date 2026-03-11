@@ -1,0 +1,306 @@
+---
+title: Species Table
+description: Browse, sort, and analyze individual species assessments with priority scoring and data integration
+icon: list
+---
+
+The species table is the core of the Red List Dashboard, providing detailed views of individual species assessments with integrated GBIF occurrence data, literature metrics, and AI-powered priority scoring.
+
+## Table Overview
+
+Each row represents one species with its most recent IUCN Red List assessment. The table displays:
+
+- **Species name** (scientific and common)
+- **Family** (taxonomic classification)
+- **IUCN category** (color-coded)
+- **Assessment date** (years since publication)
+- **Priority score** (0-100, reassessment urgency)
+- **New GBIF observations** (records since assessment)
+
+<Note>
+The table shows 10 species per page by default. Use pagination controls at the bottom to navigate through filtered results.
+</Note>
+
+## Priority Scoring System
+
+Each species receives an automated **priority score** (0-100) indicating reassessment urgency based on:
+
+<Steps>
+
+### Threat Level (0-40 points)
+
+Higher points for more threatened categories:
+- **CR** (Critically Endangered): 40 points
+- **EN** (Endangered): 30 points  
+- **VU** (Vulnerable): 20 points
+- **NT** (Near Threatened): 10 points
+- **LC, DD**: 0 points
+
+### Assessment Age (0-30 points)
+
+Time since last assessment:
+- **20+ years**: 30 points (maximum urgency)
+- **11-20 years**: 20 points
+- **6-10 years**: 10 points
+- **0-5 years**: 0 points (still current)
+
+### New Occurrence Data (0-20 points)
+
+GBIF observations recorded after the assessment date:
+- **1,000+ new obs**: 20 points
+- **100-999 new obs**: 15 points
+- **10-99 new obs**: 10 points
+- **1-9 new obs**: 5 points
+- **0 new obs**: 0 points
+
+### Literature Growth (0-10 points)
+
+Scientific papers published since assessment:
+- **100+ papers**: 10 points
+- **50-99 papers**: 7 points
+- **20-49 papers**: 5 points
+- **10-19 papers**: 3 points
+- **1-9 papers**: 1 point
+
+</Steps>
+
+<Tip>
+A CR species assessed 15 years ago with 500 new GBIF observations and 80 papers would score: 40 + 20 + 15 + 7 = **82 points** (high priority for reassessment).
+</Tip>
+
+### Priority Interpretation
+
+- **80-100**: Urgent reassessment needed
+- **60-79**: High priority
+- **40-59**: Moderate priority
+- **20-39**: Low priority
+- **0-19**: Recent assessment, no action needed
+
+## Sorting Options
+
+Click column headers to sort the table:
+
+<CardGroup cols={2}>
+  <Card title="Priority Score" icon="arrow-down-short-wide">
+    Default sort. Shows species needing reassessment first.
+  </Card>
+  
+  <Card title="Assessment Year" icon="calendar">
+    Sorts by publication date (oldest/newest first).
+  </Card>
+  
+  <Card title="Category" icon="triangle-exclamation">
+    Groups by threat level (EX → EW → CR → EN → VU → NT → LC → DD).
+  </Card>
+  
+  <Card title="New GBIF Obs" icon="map-pin">
+    Sorts by observation count since assessment.
+  </Card>
+</CardGroup>
+
+### Sort Direction
+
+- First click: **Descending** (high to low)
+- Second click: **Ascending** (low to high)
+- Third click: **Resets** to default priority sort
+
+<Note>
+The sort direction indicator (↓ or ↑) appears next to the active column header.
+</Note>
+
+## Species Details Panel
+
+Click any species row to expand a detailed panel with four tabs:
+
+### GBIF Tab
+
+Interactive occurrence map and observation filmstrip:
+
+- **Leaflet map**: All georeferenced observations
+- **Filtering controls**: Record type, GPS uncertainty, year range
+- **Split view**: Compare pre/post-assessment distributions
+- **iNaturalist photos**: Browse observations with images
+- **Animation**: Play through observations chronologically
+
+<Tip>
+Use the split view to visually assess range shifts. If post-assessment observations show contraction to higher elevations or latitudes, the species may face greater climate risk than indicated in the original assessment.
+</Tip>
+
+### Literature Tab
+
+Scientific publications mentioning the species:
+
+- **Papers since assessment**: Count of new research
+- **Papers at assessment time**: Historical baseline
+- **Recent publications**: Titles, authors, journals, citations
+- **OpenAlex integration**: Full-text search across 200M+ papers
+
+<Info>
+Literature growth indicates active research interest and potential new data for reassessment. A species with 50+ papers since assessment likely has substantial new ecological knowledge.
+</Info>
+
+### Red List Tab
+
+Full IUCN assessment details:
+
+- **Criteria codes**: Technical justification (e.g., "B1ab(iii)")
+- **Assessment history**: Previous category changes
+- **Trend**: Population trajectory (increasing, stable, declining)
+- **Full assessment link**: Opens IUCN Red List species page
+
+### CITES Tab
+
+Trade regulation status (when applicable):
+
+- **Appendix level**: I (no trade), II (regulated), III (country-specific)
+- **Trade data**: Import/export volumes by country
+- **Trade flow map**: Visualize routes and volumes
+
+<Note>
+The CITES tab only appears for species listed in the CITES appendices. Most species will show "No CITES listing found."
+</Note>
+
+## Pinning & Starring
+
+Save species for later review using the star icon:
+
+1. **Click the star** on any species row to pin it
+2. **Toggle "Starred only"** to view your pinned species
+3. **Drag to reorder** pinned species by priority
+
+<Tip>
+Use pinning to build custom lists for:
+- Grant proposals (species of interest)
+- Fieldwork planning (target species for surveys)
+- Reporting (species tracked over time)
+
+Pinned species persist in browser localStorage across sessions.
+</Tip>
+
+## Data Integration
+
+### GBIF Matching
+
+Species are automatically matched to GBIF backbone taxonomy:
+
+- **EXACT**: Scientific name exact match
+- **FUZZY**: Close match with minor spelling differences
+- **HIGHERRANK**: Matched at genus/family level
+- **NONE**: No GBIF match found
+
+<Info>
+GBIF matches are pre-computed from a weekly CSV export to avoid API rate limits. The dashboard can handle millions of occurrence records efficiently.
+</Info>
+
+### Observation Counts
+
+Two observation metrics are shown:
+
+1. **Total GBIF occurrences**: All georeferenced records ever
+2. **Since assessment**: Records with eventDate > assessment year
+
+The "since assessment" metric is key for reassessment priority—it indicates how much new distributional data exists.
+
+### Common Names
+
+Common names are sourced from:
+1. IUCN Red List API (primary)
+2. GBIF vernacular names (fallback)
+3. iNaturalist default photo metadata (tertiary)
+
+<Note>
+Common names may vary by region. The dashboard shows the first available name from the source hierarchy above.
+</Note>
+
+## Performance Features
+
+### Virtual Scrolling
+
+The table renders only visible rows, enabling smooth scrolling through 100,000+ species without lag.
+
+### Lazy Loading
+
+Species details load on-demand:
+- **iNat photos**: Fetched when panel opens
+- **Literature data**: Queried from OpenAlex when tab selected
+- **GBIF trends**: Computed per-page for visible species only
+
+### Caching
+
+Previously loaded data is cached in memory:
+- Expand a species → Load data
+- Close and reopen → Instant display (no refetch)
+
+<Tip>
+If you're working with a specific filtered subset (e.g., "CR birds in Brazil"), the dashboard will load data for ~10-100 species instead of the full 160K dataset, making interactions nearly instant.
+</Tip>
+
+## Use Cases
+
+### Identifying Reassessment Priorities
+
+**Workflow**:
+1. Filter to your taxon of interest (e.g., click "Amphibians")
+2. Filter to threatened categories (Cmd+Click CR, EN, VU)
+3. Sort by **Priority Score** (default)
+4. Review top-scored species in the table
+5. Expand species panels to verify new data availability
+
+**Output**: A ranked list of species where reassessment will most likely result in category changes.
+
+### Planning Field Surveys
+
+**Workflow**:
+1. Filter to your target country
+2. Sort by **New GBIF Obs** (ascending) to find least-documented species
+3. Filter to DD or threatened categories
+4. Open GBIF panels to check spatial coverage
+5. Pin species with geographic data gaps
+
+**Output**: Survey target list with maps showing where to focus effort.
+
+### Tracking Conservation Trends
+
+**Workflow**:
+1. Search for your species of interest
+2. Open the **Red List tab** to view assessment history
+3. Note category changes over time (e.g., LC → VU → EN)
+4. Cross-reference with **GBIF tab** to see if range has contracted
+5. Check **Literature tab** for recent conservation studies
+
+**Output**: Evidence-based trend analysis for reports or publications.
+
+## Technical Details
+
+### Data Schema
+
+Each species record includes:
+
+```typescript
+{
+  sis_taxon_id: number           // IUCN species ID
+  assessment_id: number          // Current assessment ID
+  scientific_name: string
+  common_name: string | null
+  family: string | null
+  category: string               // EX, EW, CR, EN, VU, NT, LC, DD, NE
+  assessment_date: string | null // ISO 8601 date
+  year_published: string         // Year only
+  url: string                    // IUCN Red List page
+  population_trend: string | null // Increasing, Stable, Decreasing
+  countries: string[]            // ISO 3166-1 alpha-2 codes
+  gbif_species_key: number       // GBIF backbone taxonomy key
+  gbif_occurrence_count: number  // Total occurrences
+  gbif_observations_after_assessment_year: number | null
+}
+```
+
+### Update Frequency
+
+- **IUCN assessments**: Updated when new Red List versions are published (~quarterly)
+- **GBIF occurrence counts**: Refreshed weekly from occurrence API
+- **Literature metrics**: Queried in real-time from OpenAlex (always current)
+
+<Info>
+Because GBIF data is pre-aggregated, adding new species to the IUCN Red List requires a manual CSV rebuild. This typically happens within 1-2 weeks of Red List updates.
+</Info>

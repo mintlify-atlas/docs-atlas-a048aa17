@@ -1,0 +1,605 @@
+---
+title: CITES API
+description: Access CITES listings, trade data, and international regulations
+---
+
+## Get CITES Information
+
+Search for CITES listing information for a species by scientific name.
+
+<CodeGroup>
+```bash GET /api/cites
+curl "https://your-domain.com/api/cites?name=Loxodonta%20africana"
+```
+</CodeGroup>
+
+<ParamField query="name" type="string" required>
+  Scientific name of the species
+</ParamField>
+
+### Response
+
+<ResponseField name="found" type="boolean">
+  Whether the species was found in the Species+ database
+</ResponseField>
+
+<ResponseField name="scientificName" type="string">
+  Full scientific name with author and year
+</ResponseField>
+
+<ResponseField name="authorYear" type="string | null">
+  Author and publication year
+</ResponseField>
+
+<ResponseField name="rank" type="string">
+  Taxonomic rank (e.g., `SPECIES`, `GENUS`)
+</ResponseField>
+
+<ResponseField name="citesListing" type="string | null">
+  Current CITES appendix listing (I, II, or III)
+</ResponseField>
+
+<ResponseField name="citesId" type="number">
+  Species+ taxon concept ID
+</ResponseField>
+
+<ResponseField name="englishName" type="string | null">
+  Common name in English
+</ResponseField>
+
+<ResponseField name="taxonomy" type="object">
+  Higher taxonomy
+  
+  <Expandable title="Taxonomy">
+    <ResponseField name="kingdom" type="string">
+      Kingdom
+    </ResponseField>
+    
+    <ResponseField name="phylum" type="string">
+      Phylum
+    </ResponseField>
+    
+    <ResponseField name="class" type="string">
+      Class
+    </ResponseField>
+    
+    <ResponseField name="order" type="string">
+      Order
+    </ResponseField>
+    
+    <ResponseField name="family" type="string">
+      Family
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="currentListings" type="array">
+  Array of current CITES appendix listings
+  
+  <Expandable title="Listing Object">
+    <ResponseField name="appendix" type="string">
+      CITES appendix: `I`, `II`, or `III`
+    </ResponseField>
+    
+    <ResponseField name="effectiveAt" type="string">
+      Date listing became effective (ISO 8601)
+    </ResponseField>
+    
+    <ResponseField name="annotation" type="string | null">
+      Annotation or restriction details
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="suspensions" type="array">
+  Array of current trade suspensions
+  
+  <Expandable title="Suspension Object">
+    <ResponseField name="country" type="string">
+      Country name
+    </ResponseField>
+    
+    <ResponseField name="countryCode" type="string">
+      ISO country code
+    </ResponseField>
+    
+    <ResponseField name="notes" type="string | null">
+      Suspension notes
+    </ResponseField>
+    
+    <ResponseField name="startDate" type="string">
+      Start date (ISO 8601)
+    </ResponseField>
+    
+    <ResponseField name="appliesTo" type="string">
+      Whether suspension applies to `import` or `export`
+    </ResponseField>
+    
+    <ResponseField name="notification" type="object | null">
+      CITES notification details (name and URL)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="quotas" type="array">
+  Array of current export/import quotas
+  
+  <Expandable title="Quota Object">
+    <ResponseField name="country" type="string">
+      Country name
+    </ResponseField>
+    
+    <ResponseField name="countryCode" type="string">
+      ISO country code
+    </ResponseField>
+    
+    <ResponseField name="quota" type="number">
+      Quota amount
+    </ResponseField>
+    
+    <ResponseField name="unit" type="string | null">
+      Unit (e.g., "live", "skins")
+    </ResponseField>
+    
+    <ResponseField name="notes" type="string | null">
+      Quota notes
+    </ResponseField>
+    
+    <ResponseField name="publicationDate" type="string">
+      Publication date
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="nativeCountries" type="array">
+  Array of countries where species is native
+  
+  <Expandable title="Country">
+    <ResponseField name="name" type="string">
+      Country name
+    </ResponseField>
+    
+    <ResponseField name="code" type="string">
+      ISO country code
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="extinctCountries" type="array">
+  Array of countries where species is extinct
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "found": true,
+  "scientificName": "Loxodonta africana",
+  "authorYear": "(Blumenbach, 1797)",
+  "rank": "SPECIES",
+  "citesListing": "I",
+  "citesId": 4521,
+  "englishName": "African Elephant",
+  "taxonomy": {
+    "kingdom": "Animalia",
+    "phylum": "Chordata",
+    "class": "Mammalia",
+    "order": "Proboscidea",
+    "family": "Elephantidae"
+  },
+  "currentListings": [
+    {
+      "appendix": "I",
+      "effectiveAt": "1990-01-18",
+      "annotation": "Except the populations of Botswana, Namibia, South Africa and Zimbabwe"
+    }
+  ],
+  "suspensions": [
+    {
+      "country": "Congo",
+      "countryCode": "CG",
+      "notes": "All specimens",
+      "startDate": "2013-06-26",
+      "appliesTo": "export",
+      "notification": {
+        "name": "Notification No. 2013/021",
+        "url": "https://cites.org/eng/notif/2013/021.php"
+      }
+    }
+  ],
+  "quotas": [
+    {
+      "country": "Zimbabwe",
+      "countryCode": "ZW",
+      "quota": 500,
+      "unit": "hunting trophies",
+      "notes": "Annual quota",
+      "publicationDate": "2023-01-01"
+    }
+  ],
+  "nativeCountries": [
+    {"name": "Angola", "code": "AO"},
+    {"name": "Botswana", "code": "BW"}
+  ],
+  "extinctCountries": []
+}
+```
+
+### Species Not Found Response
+
+```json
+{
+  "found": false,
+  "scientificName": "Unknown species"
+}
+```
+
+---
+
+## Get Trade Data
+
+Fetch CITES trade shipment data for a species from the CITES Trade Database.
+
+<CodeGroup>
+```bash GET /api/cites/trade
+curl "https://your-domain.com/api/cites/trade?taxon_id=4521"
+```
+</CodeGroup>
+
+<ParamField query="taxon_id" type="number" required>
+  Species+ taxon concept ID (from the CITES info endpoint)
+</ParamField>
+
+### Response
+
+<ResponseField name="found" type="boolean">
+  Whether trade data was found
+</ResponseField>
+
+<ResponseField name="taxonId" type="string">
+  The taxon ID queried
+</ResponseField>
+
+<ResponseField name="totalRecords" type="number">
+  Total number of trade shipment records
+</ResponseField>
+
+<ResponseField name="yearRange" type="array">
+  Date range [startYear, endYear] of trade data
+</ResponseField>
+
+<ResponseField name="byYear" type="array">
+  Trade volume by year
+  
+  <Expandable title="Year Object">
+    <ResponseField name="year" type="number">
+      Year
+    </ResponseField>
+    
+    <ResponseField name="quantity" type="number">
+      Total quantity traded (max of importer/exporter reported)
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipment records
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topTerms" type="array">
+  Most traded terms (commodities)
+  
+  <Expandable title="Term Object">
+    <ResponseField name="term" type="string">
+      Trade term (e.g., "live", "skins", "ivory")
+    </ResponseField>
+    
+    <ResponseField name="quantity" type="number">
+      Total quantity
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipments
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topPurposes" type="array">
+  Most common trade purposes
+  
+  <Expandable title="Purpose Object">
+    <ResponseField name="code" type="string">
+      Purpose code (e.g., `T` for Commercial)
+    </ResponseField>
+    
+    <ResponseField name="label" type="string">
+      Human-readable label
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipments
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topSources" type="array">
+  Most common trade sources
+  
+  <Expandable title="Source Object">
+    <ResponseField name="code" type="string">
+      Source code (e.g., `W` for Wild, `C` for Captive-bred)
+    </ResponseField>
+    
+    <ResponseField name="label" type="string">
+      Human-readable label
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipments
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topExporters" type="array">
+  Top exporting countries (up to 8)
+  
+  <Expandable title="Exporter Object">
+    <ResponseField name="code" type="string">
+      ISO country code
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipments
+    </ResponseField>
+    
+    <ResponseField name="quantity" type="number">
+      Total quantity exported
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topImporters" type="array">
+  Top importing countries (up to 8)
+</ResponseField>
+
+<ResponseField name="topFlows" type="array">
+  Top bilateral trade flows (up to 12)
+  
+  <Expandable title="Flow Object">
+    <ResponseField name="from" type="string">
+      Exporter country code
+    </ResponseField>
+    
+    <ResponseField name="to" type="string">
+      Importer country code
+    </ResponseField>
+    
+    <ResponseField name="records" type="number">
+      Number of shipments
+    </ResponseField>
+    
+    <ResponseField name="quantity" type="number">
+      Total quantity
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="shipments" type="array">
+  Compact per-shipment records for client-side filtering
+  
+  <Expandable title="Shipment Object">
+    <ResponseField name="y" type="number">
+      Year
+    </ResponseField>
+    
+    <ResponseField name="s" type="string">
+      Source code
+    </ResponseField>
+    
+    <ResponseField name="p" type="string">
+      Purpose code
+    </ResponseField>
+    
+    <ResponseField name="t" type="string">
+      Term
+    </ResponseField>
+    
+    <ResponseField name="q" type="number">
+      Quantity
+    </ResponseField>
+    
+    <ResponseField name="e" type="string">
+      Exporter country code
+    </ResponseField>
+    
+    <ResponseField name="i" type="string">
+      Importer country code
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="allSources" type="array">
+  All unique source codes with labels and counts
+</ResponseField>
+
+<ResponseField name="allPurposes" type="array">
+  All unique purpose codes with labels and counts
+</ResponseField>
+
+<ResponseField name="allTerms" type="array">
+  All unique terms with record counts
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "found": true,
+  "taxonId": "4521",
+  "totalRecords": 15234,
+  "yearRange": [2014, 2024],
+  "byYear": [
+    {
+      "year": 2020,
+      "quantity": 234,
+      "records": 156
+    }
+  ],
+  "topTerms": [
+    {
+      "term": "hunting trophies",
+      "quantity": 1234,
+      "records": 567
+    },
+    {
+      "term": "ivory carvings",
+      "quantity": 890,
+      "records": 234
+    }
+  ],
+  "topPurposes": [
+    {
+      "code": "H",
+      "label": "Hunting trophy",
+      "records": 892
+    },
+    {
+      "code": "T",
+      "label": "Commercial",
+      "records": 456
+    }
+  ],
+  "topSources": [
+    {
+      "code": "W",
+      "label": "Wild",
+      "records": 1234
+    },
+    {
+      "code": "C",
+      "label": "Captive-bred",
+      "records": 567
+    }
+  ],
+  "topExporters": [
+    {
+      "code": "ZW",
+      "records": 234,
+      "quantity": 567
+    }
+  ],
+  "topImporters": [
+    {
+      "code": "US",
+      "records": 345,
+      "quantity": 678
+    }
+  ],
+  "topFlows": [
+    {
+      "from": "ZW",
+      "to": "US",
+      "records": 123,
+      "quantity": 234
+    }
+  ],
+  "shipments": [
+    {
+      "y": 2020,
+      "s": "W",
+      "p": "H",
+      "t": "hunting trophies",
+      "q": 2,
+      "e": "ZW",
+      "i": "US"
+    }
+  ],
+  "allSources": [
+    {"code": "W", "label": "Wild", "records": 1234},
+    {"code": "C", "label": "Captive-bred", "records": 567}
+  ],
+  "allPurposes": [
+    {"code": "H", "label": "Hunting trophy", "records": 892},
+    {"code": "T", "label": "Commercial", "records": 456}
+  ],
+  "allTerms": [
+    {"term": "hunting trophies", "records": 567},
+    {"term": "ivory carvings", "records": 234}
+  ]
+}
+```
+
+### No Data Response
+
+```json
+{
+  "found": false,
+  "taxonId": "12345"
+}
+```
+
+---
+
+## CITES Purpose Codes
+
+| Code | Description |
+|------|-------------|
+| B | Breeding in captivity or artificial propagation |
+| E | Educational |
+| G | Botanical garden |
+| H | Hunting trophy |
+| L | Law enforcement / judicial / forensic |
+| M | Medical (including biomedical research) |
+| N | Reintroduction or introduction into the wild |
+| P | Personal |
+| Q | Circus or travelling exhibition |
+| S | Scientific |
+| T | Commercial |
+| Z | Zoo |
+
+## CITES Source Codes
+
+| Code | Description |
+|------|-------------|
+| A | Artificially propagated (plants) |
+| C | Captive-bred (animals) |
+| D | Appendix I specimens bred in captivity for commercial purposes |
+| F | Born in captivity but does not meet definition of "bred in captivity" |
+| I | Confiscated or seized specimens |
+| O | Pre-Convention (acquired before CITES provisions applied) |
+| R | Ranched specimens |
+| U | Source unknown |
+| W | Specimens taken from the wild |
+| X | Specimens taken in marine environment not under jurisdiction of any state |
+
+## CITES Appendices
+
+- **Appendix I**: Species threatened with extinction. Commercial trade is prohibited.
+- **Appendix II**: Species not necessarily threatened but trade must be controlled. Requires export permits.
+- **Appendix III**: Species protected in at least one country which has asked other CITES parties for assistance in controlling trade.
+
+## Data Coverage
+
+The trade endpoint returns data for the last 10 years from the CITES Trade Database. This includes:
+
+- Shipment records from comparative tabulation reports
+- Bilateral trade flows between countries
+- Breakdown by commodity type (terms)
+- Source and purpose classifications
+- Full shipment-level data for custom filtering
+
+## Important Notes
+
+<Warning>
+The CITES Trade Database endpoint uses the web interface JSON output, not an official API. This may break if CITES changes their frontend. No stable public API currently exists for CITES trade data.
+</Warning>
+
+<Note>
+CITES API calls require the `SPECIES_PLUS_API_KEY` environment variable to be set on the server. Apply for an API key at [api.speciesplus.net](https://api.speciesplus.net/).
+</Note>
+
+## Caching
+
+- CITES listings: Cached for 1 hour
+- Trade data: Cached for 1 hour
+- All responses include cache headers for client-side caching

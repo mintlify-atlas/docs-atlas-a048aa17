@@ -1,0 +1,317 @@
+---
+title: GBIF Integration
+description: How the dashboard queries and processes biodiversity data from GBIF
+---
+
+The Red List Dashboard integrates occurrence data from [GBIF](https://www.gbif.org/) (Global Biodiversity Information Facility) to provide observation counts, temporal trends, and data quality metrics for species assessments.
+
+## Architecture Overview
+
+The dashboard uses two complementary approaches for GBIF data:
+
+1. **Pre-computed CSV files**: Fast lookups for unfiltered species lists
+2. **Live GBIF API queries**: Dynamic filtering with quality and source parameters
+
+```mermaid
+graph LR
+    A[User Request] --> B{Has Filters?}
+    B -->|No| C[CSV Data]
+    B -->|Yes| D[Live GBIF API]
+    C --> E[Fast Response]
+    D --> F[Filtered Response]
+```
+
+## Taxon Parameter Building
+
+Each taxon configuration maps to GBIF backbone taxonomy keys. The `buildTaxonParams` function constructs query parameters using the most specific key available:
+
+```typescript
+// From app/src/lib/gbif-taxon-params.ts:10-28
+export function buildTaxonParams(taxon: TaxonConfig): URLSearchParams {
+  const params = new URLSearchParams();
+
+  if (taxon.gbifClassKey) {
+    params.set("classKey", taxon.gbifClassKey.toString());
+  } else if (taxon.gbifClassKeys && taxon.gbifClassKeys.length > 0) {
+    taxon.gbifClassKeys.forEach((key) => {
+      params.append("classKey", key.toString());
+    });
+  } else if (taxon.gbifOrderKeys && taxon.gbifOrderKeys.length > 0) {
+    taxon.gbifOrderKeys.forEach((key) => {
+      params.append("orderKey", key.toString());
+    });
+  } else if (taxon.gbifKingdomKey) {
+    params.set("kingdomKey", taxon.gbifKingdomKey.toString());
+  }
+
+  return params;
+}
+```
+
+### Hierarchy Priority
+
+The function prioritizes keys in this order:
+
+1. **classKey** (single) - Most specific, e.g., Mammalia (359)
+2. **classKeys** (array) - Multiple classes, e.g., Reptilia splits into Squamata, Crocodylia, Testudines
+3. **orderKeys** (array) - For groups without GBIF class, e.g., Fishes (ray-finned orders + cartilaginous fish)
+4. **kingdomKey** - Broadest filter, e.g., Plantae (6)
+
+<Note>
+Some taxa like Reptilia and Fishes require multiple keys because their taxonomic classification differs between IUCN and GBIF backbone taxonomy.
+</Note>
+
+## Pre-computed CSV Approach
+
+For unfiltered requests, the dashboard loads pre-computed GBIF species counts from CSV files:
+
+```typescript
+// From app/src/api/species/route.ts:67-108
+async function loadCsvData(taxonId: string): Promise<SpeciesRecord[]> {
+  if (dataCache[taxonId]) return dataCache[taxonId];
+
+  const taxon = getTaxonConfig(taxonId);
+  const filePath = path.join(process.cwd(), "data", taxon.gbifDataFile);
+
+  const fileContent = await fs.readFile(filePath, "utf-8");
+  const lines = fileContent.trim().split("\n");
+  const header = lines[0];
+  
+  // Parse each line with GBIF data
+  dataCache[taxonId] = lines.slice(1).map((line) => {
+    const record = parseGbifCsvLine(line, { 
+      hasScientificName: true, 
+      hasSinceAssessment: true 
+    });
+
+    // Enrich with Red List category
+    let redlist_category: string | null = null;
+    if (record.scientific_name) {
+      const normalizedName = record.scientific_name.toLowerCase().trim();
+      redlist_category = redListLookup.get(normalizedName) || null;
+    }
+
+    return { ...record, redlist_category };
+  });
+
+  return dataCache[taxonId];
+}
+```
+
+### CSV Format
+
+The GBIF CSV files contain species-level observation aggregates:
+
+```csv
+species_key,observations_total,scientific_name,common_name,observations_after_assessment_year
+2440341,18450,Panthera leo,Lion,3240
+2440340,1247,Panthera tigris,Tiger,845
+```
+
+Fields:
+- `species_key`: GBIF species key (integer)
+- `observations_total`: All-time occurrence count
+- `scientific_name`: Canonical species name
+- `common_name`: Vernacular name (may contain commas)
+- `observations_after_assessment_year`: Observations since last IUCN assessment
+
+### CSV Parsing
+
+The parser handles edge cases like commas in common names:
+
+```typescript
+// From app/src/lib/data-utils.ts:20-50
+export function parseGbifCsvLine(
+  line: string,
+  opts: { hasScientificName: boolean; hasSinceAssessment: boolean }
+): SpeciesRecord {
+  const firstComma = line.indexOf(",");
+  const secondComma = line.indexOf(",", firstComma + 1);
+  const thirdComma = line.indexOf(",", secondComma + 1);
+
+  const species_key = parseInt(line.slice(0, firstComma), 10);
+  const occurrence_count = parseInt(line.slice(firstComma + 1, secondComma), 10);
+  const scientific_name = opts.hasScientificName
+    ? line.slice(secondComma + 1, thirdComma) || undefined
+    : undefined;
+
+  let observations_after_assessment_year: number | null = null;
+  if (opts.hasSinceAssessment) {
+    const lastComma = line.lastIndexOf(",");
+    const sinceStr = line.slice(lastComma + 1).trim();
+    if (sinceStr) {
+      const parsed = parseInt(sinceStr, 10);
+      if (!isNaN(parsed)) observations_after_assessment_year = parsed;
+    }
+  }
+
+  return {
+    species_key,
+    occurrence_count,
+    observations_after_assessment_year,
+    scientific_name,
+  };
+}
+```
+
+<Warning>
+The parser uses `indexOf` rather than `split(",")` because common names may contain commas (e.g., "Common, Lesser, or Greater Kestrel").
+</Warning>
+
+## Live GBIF API Queries
+
+When users apply filters (basis of record, coordinate uncertainty, data source), the dashboard queries GBIF's occurrence search API with faceting:
+
+```typescript
+// From app/src/api/species/route.ts:195-242
+const gbifParams = new URLSearchParams({
+  facet: "speciesKey",
+  facetLimit: "500000",
+  limit: "0",
+  hasCoordinate: "true",
+  hasGeospatialIssue: "false",
+});
+
+// Add basisOfRecord filter
+if (basisOfRecord) {
+  if (basisOfRecord === "OTHER") {
+    ["OBSERVATION", "MATERIAL_CITATION", "OCCURRENCE", 
+     "LIVING_SPECIMEN", "FOSSIL_SPECIMEN"].forEach(type => {
+      gbifParams.append("basisOfRecord", type);
+    });
+  } else {
+    gbifParams.set("basisOfRecord", basisOfRecord);
+  }
+}
+
+// Add coordinate uncertainty filter
+if (maxUncertainty) {
+  gbifParams.set("coordinateUncertaintyInMeters", `*,${maxUncertainty}`);
+}
+
+// Add data source filter
+if (dataSource && DATA_SOURCES[dataSource]) {
+  const source = DATA_SOURCES[dataSource];
+  if (source.type === "dataset") {
+    gbifParams.set("datasetKey", source.key);
+  } else {
+    gbifParams.set("publishingOrg", source.key);
+  }
+}
+```
+
+### Quality Filters
+
+All GBIF queries include baseline quality filters:
+
+- `hasCoordinate=true`: Only georeferenced records
+- `hasGeospatialIssue=false`: Exclude records with known location problems
+
+### Data Sources
+
+The dashboard recognizes major citizen science platforms:
+
+```typescript
+const DATA_SOURCES: Record<string, { type: "dataset" | "publishingOrg"; key: string }> = {
+  iNaturalist: { type: "dataset", key: "50c9509d-22c7-4a22-a47d-8c48425ef4a7" },
+  iRecord: { type: "publishingOrg", key: "32f1b389-5871-4da3-832f-9a89132520c5" },
+  BSBI: { type: "publishingOrg", key: "aa569acf-991d-4467-b327-8442f30ddbd2" },
+};
+```
+
+### Species Faceting
+
+GBIF returns aggregated counts per species key:
+
+```typescript
+// From app/src/api/species/route.ts:252-278
+const data = await response.json();
+
+const speciesFacets = data.facets?.find(
+  (f: { field: string }) => f.field === "SPECIES_KEY"
+);
+
+// Convert facets to species records
+const allSpecies = speciesFacets.counts
+  .map((facet: { name: string; count: number }) => ({
+    speciesKey: parseInt(facet.name),
+    count: facet.count,
+  }))
+  .filter((sp: { speciesKey: number }) => 
+    validSpeciesKeys.has(sp.speciesKey) // Filter to validated species only
+  );
+```
+
+<Accordion title="Why filter to valid species keys?">
+GBIF's species facet includes subspecies, synonyms, and misidentifications. The dashboard filters results to only species present in the pre-computed CSV, which represents validated species-level aggregates.
+
+This prevents:
+- Double-counting subspecies as separate species
+- Including outdated taxonomic synonyms
+- Inflating species counts with data quality issues
+</Accordion>
+
+## Observation Counts After Assessment
+
+The dashboard pre-computes the count of GBIF observations that occurred **after** the species' last IUCN assessment date:
+
+```typescript
+// From app/src/api/redlist/species/route.ts:376-388
+const enriched = filtered.map(s => {
+  const row = gbifLookup.get(s.scientific_name.toLowerCase().trim());
+  if (!row) return s;
+  return {
+    ...s,
+    gbif_species_key: row.speciesKey,
+    gbif_occurrence_count: row.observationsTotal,
+    gbif_observations_after_assessment_year: row.observationsAfterAssessment,
+  };
+});
+```
+
+This metric enables:
+- **New data scoring** in the prioritization algorithm
+- **Temporal trend analysis** for reassessment flagging
+- **Data availability flags** for DD (Data Deficient) species
+
+## Performance Considerations
+
+### CSV vs API Trade-offs
+
+| Approach | Speed | Flexibility | Accuracy |
+|----------|-------|-------------|----------|
+| CSV | ~50ms | Low | High (validated species) |
+| Live API | ~3-5s | High | Medium (includes subspecies) |
+
+The dashboard automatically selects the appropriate method:
+
+```typescript
+// From app/src/api/species/route.ts:382-412
+const hasGbifFilters = basisOfRecord || maxUncertainty || dataSource;
+
+if (hasGbifFilters) {
+  return await handleLiveRequest(/* ... */);
+} else {
+  return await handleCsvRequest(/* ... */);
+}
+```
+
+### Caching Strategy
+
+1. **CSV data**: Loaded once per taxon, cached in memory for 1 hour
+2. **Valid species keys**: Built from CSV, cached alongside data
+3. **HTTP responses**: `Cache-Control: public, max-age=300, s-maxage=300` (5 minutes)
+
+## Related Topics
+
+<CardGroup cols={2}>
+  <Card title="Red List Data" icon="list" href="/data/red-list-data">
+    Learn about IUCN Red List data structure
+  </Card>
+  <Card title="Prioritization Algorithm" icon="ranking-star" href="/data/prioritization-algorithm">
+    See how GBIF data influences priority scores
+  </Card>
+  <Card title="Trend Analysis" icon="chart-line" href="/data/trend-analysis">
+    Understand observation trend detection
+  </Card>
+</CardGroup>

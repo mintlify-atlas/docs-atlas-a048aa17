@@ -1,0 +1,75 @@
+---
+title: "Components Overview"
+description: "Interactive components for visualizing Red List species data"
+---
+
+The Red List Dashboard uses a set of specialized React components to display and filter IUCN Red List species data. These components are built with Next.js, TypeScript, and integrate with GBIF occurrence data.
+
+## Component Architecture
+
+The dashboard follows a hierarchical component structure:
+
+```
+RedListView (Main container)
+├── TaxaSummary (Taxonomic group selection)
+├── FilterBarChart (Interactive filter charts)
+├── WorldMap (Geographic filtering)
+├── OccurrenceMapRow (Species occurrence visualization)
+└── AssessmentAssistant (Criterion B estimation)
+```
+
+## Core Components
+
+<CardGroup cols={2}>
+  <Card title="RedListView" icon="table" href="/components/red-list-view">
+    Main container component with filtering, sorting, and species list
+  </Card>
+  <Card title="OccurrenceMapRow" icon="map" href="/components/occurrence-map">
+    Interactive map showing species occurrence data from GBIF
+  </Card>
+  <Card title="Charts" icon="chart-bar" href="/components/charts">
+    Interactive bar charts for filtering by category, year, and observations
+  </Card>
+  <Card title="AssessmentAssistant" icon="calculator" href="/components/assessment-assistant">
+    Tool for estimating IUCN Criterion B parameters from GBIF data
+  </Card>
+</CardGroup>
+
+## Data Sources
+
+All components integrate with multiple data sources:
+
+- **IUCN Red List API**: Species assessments, categories, criteria
+- **GBIF API**: Occurrence data, observation counts
+- **iNaturalist API**: Species photos and community observations
+- **OpenAlex API**: Scientific literature counts
+
+## Common Patterns
+
+### Dynamic Imports
+
+All map components use Next.js dynamic imports to prevent SSR issues with Leaflet:
+
+```tsx
+const OccurrenceMapRow = dynamic(
+  () => import("../OccurrenceMapRow"),
+  { ssr: false }
+);
+```
+
+### URL State Management
+
+Filter state is synced to URL search params using the `useFilterParams` hook for shareable links:
+
+```tsx
+const {
+  selectedTaxa,
+  selectedCategories,
+  searchFilter,
+  setSearchFilter,
+} = useFilterParams();
+```
+
+### Client-Side Rendering
+
+All interactive components are marked with `"use client"` directive for Next.js 13+ App Router.

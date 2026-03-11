@@ -1,0 +1,248 @@
+---
+title: Interactive Filters
+description: Cross-filtering charts and maps to explore species by conservation status, assessment age, geography, and observation data
+icon: filter
+---
+
+The Red List Dashboard uses interactive cross-filtering to help you explore relationships between conservation status, geographic distribution, assessment currency, and occurrence data. Each filter instantly updates all visualizations.
+
+## Filter Components
+
+### Risk Category Chart
+
+A horizontal bar chart showing the distribution of species across IUCN Red List categories.
+
+<Steps>
+
+### Understanding the Categories
+
+- **EX** (Extinct) - No living individuals remain
+- **EW** (Extinct in Wild) - Only survives in captivity
+- **CR** (Critically Endangered) - Extremely high risk
+- **EN** (Endangered) - High risk of extinction
+- **VU** (Vulnerable) - High risk of endangerment
+- **NT** (Near Threatened) - Close to qualifying as threatened
+- **LC** (Least Concern) - Lowest risk
+- **DD** (Data Deficient) - Insufficient information
+
+### Filtering by Category
+
+<CardGroup cols={2}>
+  <Card title="Single Category" icon="hand-pointer">
+    **Click** a bar to view only species in that category
+  </Card>
+  
+  <Card title="Multiple Categories" icon="keyboard">
+    **Cmd/Ctrl+Click** bars to compare multiple categories
+  </Card>
+</CardGroup>
+
+### Reading the Data
+
+Each bar shows:
+- **Count**: Number of assessed species
+- **Percentage**: Proportion of all assessed species (in parentheses)
+- **Color**: IUCN standard category color (red for threatened, green for LC, gray for DD)
+
+</Steps>
+
+<Note>
+The category chart excludes NE (Not Evaluated) species by default. When you select the NE category from the species table, those records are loaded on-demand to keep initial load times fast.
+</Note>
+
+## Years Since Assessment Chart
+
+Shows assessment currency by grouping species into age brackets:
+
+- **0-1 years**: Recent assessments (current data)
+- **2-5 years**: Fairly current
+- **6-10 years**: Approaching update threshold
+- **11-20 years**: Outdated, needs reassessment
+- **20+ years**: Significantly outdated
+
+<Tip>
+Species with assessments older than 10 years may not reflect current extinction risk. Prioritize these for reassessment, especially in rapidly changing habitats.
+</Tip>
+
+### Use Cases
+
+**Question**: How many critically endangered species have assessments older than 10 years?
+
+1. Click **CR** in the category chart
+2. Click **11-20 years** and **20+ years** in the year chart (Cmd/Ctrl+Click for both)
+3. View the filtered species table
+
+The year chart automatically updates to show only the distribution of CR species across age brackets.
+
+## Country Map
+
+An interactive choropleth map showing species counts per country. Darker colors indicate higher species richness.
+
+<Steps>
+
+### Selecting Countries
+
+Click any country to filter species to that location. The map supports:
+
+- **Single selection**: Click a country
+- **Multi-selection**: Cmd/Ctrl+Click to add countries
+- **Deselection**: Click the selected country again or use "Clear selection"
+
+### Species vs. Occurrence Counts
+
+The map displays **species counts** (number of unique species per country), not observation counts. Hover over a country to see:
+
+- Country name
+- Species count
+- GBIF occurrence count (if available)
+
+<Info>
+Species countries are sourced from IUCN range data, which reflects native and introduced distributions. This may differ from GBIF occurrence-based distributions.
+</Info>
+
+### Color Scale
+
+The map uses a logarithmic color scale to handle the wide range of species richness:
+
+- **Light**: Low species counts (1-10 species)
+- **Medium**: Moderate diversity (10-100 species)
+- **Dark**: High biodiversity hotspots (1,000+ species)
+
+</Steps>
+
+### Regional Patterns
+
+Use the map to explore biogeographic patterns:
+
+- **Megadiverse countries**: Brazil, Indonesia, Mexico, Colombia show dark colors
+- **Island endemism**: Madagascar, Philippines show high counts relative to size
+- **Temperate vs. tropical**: Notice latitudinal gradients in species richness
+
+<Tip>
+Combine country filters with category filters to find regional conservation priorities. For example, "CR species in Madagascar" reveals island-specific extinction risks.
+</Tip>
+
+## GBIF Observations Chart
+
+Shows the distribution of species by their occurrence record count on GBIF:
+
+- **0**: No georeferenced observations
+- **1-10**: Very few records (rare or under-observed)
+- **11-100**: Moderately documented
+- **101-1K**: Well-documented
+- **1K-10K**: Extensively monitored
+- **10K+**: Flagship species with comprehensive data
+
+<Note>
+Only georeferenced observations are counted (hasCoordinate=true, hasGeospatialIssue=false). This excludes museum specimens without GPS coordinates and records with coordinate quality issues.
+</Note>
+
+### Interpreting Observation Gaps
+
+Species with **0-10 observations** may need:
+
+- Targeted field surveys
+- Citizen science campaigns
+- Museum digitization (for historical records)
+- Taxonomic verification (potential misidentifications)
+
+<Tip>
+The observation chart helps identify "data-deficient but not DD" species—those assessed as threatened but lacking the occurrence data needed for distribution modeling or climate risk analysis.
+</Tip>
+
+## Cross-Filtering Behavior
+
+All filters work together to progressively narrow the dataset:
+
+### Filter Logic
+
+Each active filter is combined with **AND** logic:
+```
+Category = CR
+AND Years Since = 11-20 years
+AND Country = Brazil
+AND GBIF Obs = 1-10
+```
+
+This query finds: "Critically endangered species in Brazil with outdated assessments and sparse occurrence data."
+
+### Visual Feedback
+
+When filters are active:
+
+- **Selected items**: Full opacity, bold labels
+- **Unselected items**: 30% opacity (dimmed)
+- **Active filter indicators**: Pills or highlighted bars
+
+### Chart Updates
+
+Cross-filtering keeps all charts in sync:
+
+1. **You click**: CR in category chart
+2. **Auto-updates**:
+   - Year chart shows only age distribution of CR species
+   - Map shows only countries with CR species
+   - GBIF chart shows only observation counts for CR species
+   - Species table shows only CR species
+
+Each chart reflects the **cross-sectional view** of currently active filters.
+
+## Search Filter
+
+The search bar provides text filtering across species names:
+
+- **Scientific names**: e.g., "Panthera tigris"
+- **Common names**: e.g., "tiger"
+- **Partial matches**: "Pan" finds all Panthera species
+
+<Info>
+Search is **debounced** (200ms delay) to avoid re-filtering on every keystroke. The URL updates automatically for shareable filtered views.
+</Info>
+
+### Search Tips
+
+- **Case-insensitive**: "Tiger" = "tiger"
+- **Substring matching**: "hyla" finds all Hyla (tree frog) species
+- **No wildcards needed**: Partial matches work automatically
+
+## Clearing Filters
+
+<CardGroup cols={2}>
+  <Card title="Individual Filters" icon="xmark">
+    Click the active filter item again to deselect it (e.g., re-click "CR" bar)
+  </Card>
+  
+  <Card title="All Filters" icon="trash">
+    Click **"Clear all filters"** button below the search bar to reset
+  </Card>
+</CardGroup>
+
+## URL Sharing
+
+Active filters are encoded in the URL for bookmarking and sharing:
+
+```
+/?taxa=mammalia&categories=CR,EN&years=11-20+years&countries=BR
+```
+
+Anyone with this URL will see the exact filtered view you created.
+
+<Tip>
+Share filtered views with colleagues by copying the URL. This is especially useful for:
+- Grant proposals (species lists for specific regions/threats)
+- Conservation reports (outdated assessments needing updates)
+- Research planning (data gaps requiring surveys)
+</Tip>
+
+## Performance Optimization
+
+The dashboard handles large datasets efficiently through:
+
+- **Pre-computed aggregations**: Chart data loads instantly from cached API responses
+- **Client-side filtering**: Instant updates without server round-trips
+- **Progressive rendering**: Species table pages load on-demand
+- **Lazy loading**: NE species fetched only when selected
+
+<Info>
+Initial page load includes ~160K assessed species (35MB JSON). Chart data (3KB) loads first to show visualizations instantly while the species table streams in the background.
+</Info>

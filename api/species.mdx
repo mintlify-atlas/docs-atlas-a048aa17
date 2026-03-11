@@ -1,0 +1,372 @@
+---
+title: Species API
+description: Access species occurrence statistics from GBIF with Red List integration
+---
+
+## Get Species List
+
+Retrieve species with GBIF occurrence counts for a taxonomic group.
+
+<CodeGroup>
+```bash GET /api/species
+curl "https://your-domain.com/api/species?taxon=plantae&minCount=1000&redlist=CR"
+```
+</CodeGroup>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group: `plantae`, `mammalia`, `aves`, `reptilia`, `amphibia`, `fishes`, `invertebrates`, `fungi`, or `all`
+</ParamField>
+
+<ParamField query="page" type="number" default="1">
+  Page number
+</ParamField>
+
+<ParamField query="limit" type="number" default="100">
+  Results per page (max: 1000)
+</ParamField>
+
+<ParamField query="minCount" type="number" default="0">
+  Minimum occurrence count
+</ParamField>
+
+<ParamField query="maxCount" type="number" default="999999999">
+  Maximum occurrence count
+</ParamField>
+
+<ParamField query="sort" type="string" default="desc">
+  Sort order: `desc` (most observations first) or `asc` (fewest first)
+</ParamField>
+
+<ParamField query="redlist" type="string">
+  Filter by Red List category: `EX`, `EW`, `CR`, `EN`, `VU`, `NT`, `LC`, `DD`, `NE`, or `all`
+</ParamField>
+
+<ParamField query="basisOfRecord" type="string">
+  Filter by basis of record: `HUMAN_OBSERVATION`, `PRESERVED_SPECIMEN`, `MACHINE_OBSERVATION`, or `OTHER`
+</ParamField>
+
+<ParamField query="maxUncertainty" type="number">
+  Maximum coordinate uncertainty in meters
+</ParamField>
+
+<ParamField query="dataSource" type="string">
+  Filter by data source: `iNaturalist`, `iRecord`, or `BSBI`
+</ParamField>
+
+<Note>
+When GBIF filters (`basisOfRecord`, `maxUncertainty`, or `dataSource`) are applied, the API uses live GBIF queries instead of pre-computed CSV data. This provides real-time filtering but may include subspecies and synonyms.
+</Note>
+
+### Response
+
+<ResponseField name="data" type="array">
+  Array of species occurrence records
+  
+  <Expandable title="Species Record">
+    <ResponseField name="species_key" type="number">
+      GBIF species key
+    </ResponseField>
+    
+    <ResponseField name="occurrence_count" type="number">
+      Total occurrence count
+    </ResponseField>
+    
+    <ResponseField name="scientific_name" type="string">
+      Scientific name
+    </ResponseField>
+    
+    <ResponseField name="common_name" type="string | null">
+      Common name (if available)
+    </ResponseField>
+    
+    <ResponseField name="redlist_category" type="string | null">
+      Red List category code (if assessed)
+    </ResponseField>
+    
+    <ResponseField name="observations_after_assessment_year" type="number | null">
+      Observations recorded after the last Red List assessment year
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pagination" type="object">
+  Pagination information
+  
+  <Expandable title="Pagination">
+    <ResponseField name="page" type="number">
+      Current page
+    </ResponseField>
+    
+    <ResponseField name="limit" type="number">
+      Results per page
+    </ResponseField>
+    
+    <ResponseField name="total" type="number">
+      Total filtered results
+    </ResponseField>
+    
+    <ResponseField name="totalPages" type="number">
+      Total pages
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="stats" type="object">
+  Dataset statistics
+  
+  <Expandable title="Statistics">
+    <ResponseField name="total" type="number">
+      Total species in dataset
+    </ResponseField>
+    
+    <ResponseField name="filtered" type="number">
+      Species matching filters
+    </ResponseField>
+    
+    <ResponseField name="totalOccurrences" type="number">
+      Total occurrences across all species
+    </ResponseField>
+    
+    <ResponseField name="median" type="number">
+      Median occurrence count
+    </ResponseField>
+    
+    <ResponseField name="distribution" type="object">
+      Distribution of species by occurrence count ranges
+      
+      <Expandable title="Distribution Buckets">
+        <ResponseField name="eq1" type="number">
+          Species with exactly 1 occurrence
+        </ResponseField>
+        
+        <ResponseField name="gt1_lte10" type="number">
+          Species with 2-10 occurrences
+        </ResponseField>
+        
+        <ResponseField name="gt10_lte100" type="number">
+          Species with 11-100 occurrences
+        </ResponseField>
+        
+        <ResponseField name="gt100_lte1000" type="number">
+          Species with 101-1,000 occurrences
+        </ResponseField>
+        
+        <ResponseField name="gt1000_lte10000" type="number">
+          Species with 1,001-10,000 occurrences
+        </ResponseField>
+        
+        <ResponseField name="gt10000" type="number">
+          Species with 10,000+ occurrences
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    
+    <ResponseField name="redlist" type="object">
+      Red List assessment statistics
+      
+      <Expandable title="Red List Stats">
+        <ResponseField name="assessed" type="number">
+          Number of assessed species
+        </ResponseField>
+        
+        <ResponseField name="notAssessed" type="number">
+          Number of not assessed species
+        </ResponseField>
+        
+        <ResponseField name="assessedOccurrences" type="number">
+          Total occurrences for assessed species
+        </ResponseField>
+        
+        <ResponseField name="notAssessedOccurrences" type="number">
+          Total occurrences for not assessed species
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="isLiveQuery" type="boolean">
+  Whether this is a live GBIF query (true when filters are applied)
+</ResponseField>
+
+### Example Response (CSV Data)
+
+```json
+{
+  "data": [
+    {
+      "species_key": 2978223,
+      "occurrence_count": 15234,
+      "scientific_name": "Acacia aneura",
+      "common_name": "Mulga",
+      "redlist_category": "LC",
+      "observations_after_assessment_year": 8456
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 100,
+    "total": 5432,
+    "totalPages": 55
+  },
+  "stats": {
+    "total": 8932,
+    "filtered": 5432,
+    "totalOccurrences": 123456789,
+    "median": 234,
+    "distribution": {
+      "eq1": 1250,
+      "gt1_lte10": 2340,
+      "gt10_lte100": 3210,
+      "gt100_lte1000": 1890,
+      "gt1000_lte10000": 542,
+      "gt10000": 123
+    },
+    "redlist": {
+      "assessed": 5432,
+      "notAssessed": 3500,
+      "assessedOccurrences": 98765432,
+      "notAssessedOccurrences": 24691357
+    }
+  }
+}
+```
+
+### Example Response (Live Query)
+
+```json
+{
+  "data": [
+    {
+      "species_key": 2978223,
+      "occurrence_count": 8234,
+      "scientific_name": "Acacia aneura",
+      "vernacularName": "Mulga",
+      "redlist_category": "LC"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 100,
+    "total": 3421,
+    "totalPages": 35
+  },
+  "stats": {
+    "total": 4892,
+    "filtered": 3421,
+    "totalOccurrences": 45678901,
+    "median": 189,
+    "distribution": {
+      "eq1": 523,
+      "gt1_lte10": 1234,
+      "gt10_lte100": 1890,
+      "gt100_lte1000": 1023,
+      "gt1000_lte10000": 412,
+      "gt10000": 89
+    }
+  },
+  "isLiveQuery": true
+}
+```
+
+## Data Sources
+
+### Pre-computed CSV Data (Default)
+
+When no GBIF filters are applied, the API serves pre-computed data from CSV files:
+
+- **Accurate species counts** - Only accepted species (no subspecies or synonyms)
+- **Fast response times** - No live API calls
+- **Red List enrichment** - All species tagged with Red List category
+- **Post-assessment observations** - Pre-computed for each species
+
+### Live GBIF Queries (With Filters)
+
+When `basisOfRecord`, `maxUncertainty`, or `dataSource` filters are applied:
+
+- **Real-time filtering** - Dynamic queries to GBIF API
+- **May include subspecies** - Results are filtered to valid species keys but names come from live API
+- **Slower response** - Requires API calls to fetch species details
+- **Red List filtering on current page only** - Due to pagination limitations
+
+## Common Use Cases
+
+### Find Critically Endangered species with few observations
+
+```bash
+curl "https://your-domain.com/api/species?taxon=mammalia&redlist=CR&maxCount=100"
+```
+
+### Find well-documented Least Concern species
+
+```bash
+curl "https://your-domain.com/api/species?taxon=aves&redlist=LC&minCount=10000"
+```
+
+### Find species with recent observations (human observations only)
+
+```bash
+curl "https://your-domain.com/api/species?taxon=amphibia&basisOfRecord=HUMAN_OBSERVATION&minCount=100"
+```
+
+### Find species from citizen science (iNaturalist)
+
+```bash
+curl "https://your-domain.com/api/species?taxon=plantae&dataSource=iNaturalist&page=1"
+```
+
+### Find high-precision occurrence data
+
+```bash
+curl "https://your-domain.com/api/species?taxon=reptilia&maxUncertainty=100"
+```
+
+## Occurrence Count Ranges
+
+Use `minCount` and `maxCount` to filter by observation abundance:
+
+| Range | Description | Use Case |
+|-------|-------------|----------|
+| 1-10 | Very rare | Data Deficient candidates |
+| 11-100 | Rare | Under-observed species |
+| 101-1,000 | Uncommon | Moderately documented |
+| 1,001-10,000 | Common | Well-documented |
+| 10,000+ | Very common | Extensively studied |
+
+## Red List Categories
+
+Filter by conservation status:
+
+- `EX` - Extinct
+- `EW` - Extinct in the Wild
+- `CR` - Critically Endangered
+- `EN` - Endangered
+- `VU` - Vulnerable
+- `NT` - Near Threatened
+- `LC` - Least Concern
+- `DD` - Data Deficient
+- `NE` - Not Evaluated (species in GBIF but not in Red List)
+
+## Basis of Record Types
+
+Filter by observation type:
+
+- `HUMAN_OBSERVATION` - Direct human sightings
+- `PRESERVED_SPECIMEN` - Museum specimens, herbarium sheets
+- `MACHINE_OBSERVATION` - Camera traps, acoustic sensors
+- `OTHER` - Other types including living specimens, fossils
+
+## Data Source Filters
+
+Filter by specific data providers:
+
+- `iNaturalist` - Citizen science observations
+- `iRecord` - UK Biological Records Centre
+- `BSBI` - Botanical Society of Britain and Ireland
+
+## Performance Considerations
+
+- **CSV queries** (no filters): Very fast, &lt;100ms
+- **Live queries** (with filters): Slower, 2-5 seconds for full page
+- **Large result sets**: Use pagination for optimal performance
+- **Caching**: All responses cached for 5 minutes

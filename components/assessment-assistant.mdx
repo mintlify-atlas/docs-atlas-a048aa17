@@ -1,0 +1,344 @@
+---
+title: "AssessmentAssistant"
+description: "Tool for estimating IUCN Criterion B parameters from GBIF occurrence data"
+---
+
+The `AssessmentAssistant` component analyzes GBIF occurrence records to estimate geographic range parameters for IUCN Red List assessments. It automates the calculation of Extent of Occurrence (EOO), Area of Occupancy (AOO), and number of locations.
+
+## Features
+
+- **EOO estimation**: Minimum convex polygon from occurrence points
+- **AOO estimation**: Two methods (GBIF cells or EOO × prevalence)
+- **Location clustering**: Spatial clustering to estimate number of threat-defined locations
+- **Temporal trends**: Compare EOO/AOO before and after a split year
+- **Criterion B evaluation**: Automated threshold checking and subcriterion assessment
+- **Quality filters**: GPS uncertainty, year range, outlier exclusion
+- **Interactive map**: Visualize occurrences, hull, grid cells, and clusters
+
+## Usage
+
+```tsx
+import AssessmentAssistant from "@/components/AssessmentAssistant";
+
+export default function SpeciesDetail({ speciesKey }: { speciesKey: number }) {
+  return (
+    <AssessmentAssistant
+      speciesKey={speciesKey}
+      assessmentYear={2020}
+    />
+  );
+}
+```
+
+## Props
+
+<ParamField path="speciesKey" type="number" required>
+  GBIF species key (taxonKey) for fetching occurrence data
+</ParamField>
+
+<ParamField path="assessmentYear" type="number | null">
+  Year of last IUCN Red List assessment (for temporal trend analysis)
+</ParamField>
+
+## Parameters
+
+The component exposes several configurable parameters:
+
+<ParamField path="minYear" type="number" default={0}>
+  Minimum year to include occurrences (0 = all time)
+</ParamField>
+
+<ParamField path="maxUncertainty" type="number" default={10000}>
+  Maximum GPS uncertainty in meters (10km default)
+  
+  Options: 100m, 1km, 10km, 50km, or no limit
+</ParamField>
+
+<ParamField path="gridSize" type="number" default={2}>
+  Grid cell size in km for AOO calculation
+  
+  Options: 1km, 2km (IUCN standard), 4km, 10km
+</ParamField>
+
+<ParamField path="clusterDistance" type="number" default={10}>
+  Distance threshold in km for location clustering
+  
+  IUCN defines a "location" as an area affected by a single threatening event. Use expert knowledge to adjust this parameter.
+</ParamField>
+
+<ParamField path="outlierDistance" type="number" default={0}>
+  Distance from median centroid in km to exclude outliers (0 = off)
+  
+  Enable to remove erroneous records (e.g., Null Island coordinates)
+</ParamField>
+
+<ParamField path="aooMethod" type="'gbif' | 'eoo-prevalence'" default="eoo-prevalence">
+  Method for AOO estimation:
+  
+  - **`gbif`**: Count of 2km grid cells with GBIF records (may underestimate for poorly-sampled species)
+  - **`eoo-prevalence`**: Overlay EOO with grid, apply prevalence factor (better for range-restricted species)
+</ParamField>
+
+<ParamField path="prevalence" type="number" default={100}>
+  Percentage of EOO grid cells occupied (1-100)
+  
+  Only used when `aooMethod = "eoo-prevalence"`. Adjust based on habitat suitability and species ecology.
+</ParamField>
+
+## Output Structure
+
+<ParamField path="CriteriaEstimationResult" type="interface">
+  Result from the Criterion B estimation API
+  
+  <Expandable title="properties">
+    <ResponseField name="eoo" type="object" required>
+      <Expandable title="EOO properties">
+        <ResponseField name="areaKm2" type="number">
+          Extent of Occurrence in km²
+        </ResponseField>
+        <ResponseField name="hullVertices" type="Array<[number, number]>">
+          Vertices of the convex hull polygon
+        </ResponseField>
+        <ResponseField name="pointCount" type="number">
+          Number of occurrence points used
+        </ResponseField>
+        <ResponseField name="suggestedCategory" type="string | null">
+          Suggested Red List category (CR, EN, VU) based on EOO thresholds
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="aoo" type="object" required>
+      <Expandable title="AOO properties">
+        <ResponseField name="areaKm2" type="number">
+          Area of Occupancy in km²
+        </ResponseField>
+        <ResponseField name="method" type="string">
+          Method used ("gbif" or "eoo-prevalence")
+        </ResponseField>
+        <ResponseField name="observationCells" type="number">
+          Number of grid cells with occurrences (GBIF method)
+        </ResponseField>
+        <ResponseField name="occupiedCells" type="number">
+          Number of occupied cells (EOO × prevalence method)
+        </ResponseField>
+        <ResponseField name="totalEOOCells" type="number">
+          Total grid cells overlapping EOO
+        </ResponseField>
+        <ResponseField name="prevalence" type="number">
+          Prevalence factor used (0-1)
+        </ResponseField>
+        <ResponseField name="gridSizeKm" type="number">
+          Grid cell size in km
+        </ResponseField>
+        <ResponseField name="suggestedCategory" type="string | null">
+          Suggested Red List category based on AOO thresholds
+        </ResponseField>
+        <ResponseField name="cellBounds" type="GridCellBounds[]">
+          Bounding boxes of each occupied grid cell (for map rendering)
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="locations" type="object" required>
+      <Expandable title="Locations properties">
+        <ResponseField name="count" type="number">
+          Number of location clusters
+        </ResponseField>
+        <ResponseField name="clusters" type="LocationCluster[]">
+          Array of cluster objects with centroid, radius, and point count
+        </ResponseField>
+        <ResponseField name="clusterDistanceKm" type="number">
+          Distance threshold used for clustering
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="temporal" type="object">
+      <Expandable title="Temporal trends">
+        <ResponseField name="splitYear" type="number">
+          Year used to split data (default: 10 years ago)
+        </ResponseField>
+        <ResponseField name="eooTrend" type="TrendResult | null">
+          EOO change over time
+        </ResponseField>
+        <ResponseField name="aooTrend" type="TrendResult | null">
+          AOO change over time
+        </ResponseField>
+        <ResponseField name="locationsTrend" type="TrendResult | null">
+          Change in number of locations
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="criterionB" type="object" required>
+      <Expandable title="Criterion B assessment">
+        <ResponseField name="b1" type="object">
+          B1 (EOO) assessment with threshold check
+        </ResponseField>
+        <ResponseField name="b2" type="object">
+          B2 (AOO) assessment with threshold check
+        </ResponseField>
+        <ResponseField name="subcriteria" type="object">
+          <Expandable title="Subcriterion flags">
+            <ResponseField name="a" type="boolean">
+              (a) Few locations or fragmented
+            </ResponseField>
+            <ResponseField name="bi" type="boolean">
+              (b)(i) Continuing decline in EOO
+            </ResponseField>
+            <ResponseField name="bii" type="boolean">
+              (b)(ii) Continuing decline in AOO
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+        <ResponseField name="overallCategory" type="string | null">
+          Most restrictive category from B1/B2 (if ≥2 subcriteria met)
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="meta" type="object" required>
+      <Expandable title="Metadata">
+        <ResponseField name="totalPoints" type="number">
+          Total GBIF occurrences before filtering
+        </ResponseField>
+        <ResponseField name="usedPoints" type="number">
+          Points used after filtering
+        </ResponseField>
+        <ResponseField name="filteredOut" type="object">
+          Breakdown of excluded points by reason (uncertainty, year, outlier, duplicate)
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ParamField>
+
+## IUCN Thresholds
+
+The component uses official IUCN Red List thresholds:
+
+### EOO Thresholds
+
+```typescript
+const EOO_THRESHOLDS = {
+  CR: 100,      // < 100 km² = Critically Endangered
+  EN: 5_000,    // < 5,000 km² = Endangered
+  VU: 20_000,   // < 20,000 km² = Vulnerable
+};
+```
+
+### AOO Thresholds
+
+```typescript
+const AOO_THRESHOLDS = {
+  CR: 10,       // < 10 km² = Critically Endangered
+  EN: 500,      // < 500 km² = Endangered
+  VU: 2_000,    // < 2,000 km² = Vulnerable
+};
+```
+
+### Location Thresholds
+
+```typescript
+const LOCATION_THRESHOLDS = {
+  CR: 1,        // ≤ 1 location = Critically Endangered
+  EN: 5,        // ≤ 5 locations = Endangered
+  VU: 10,       // ≤ 10 locations = Vulnerable
+};
+```
+
+## Criterion B Logic
+
+For a species to qualify under Criterion B, it must meet:
+
+1. **B1 (EOO) OR B2 (AOO)** threshold for a given category, **AND**
+2. **At least 2 of the following subcriteria**:
+   - **(a)** Severely fragmented OR number of locations ≤ threshold
+   - **(b)** Continuing decline in:
+     - **(i)** Extent of occurrence
+     - **(ii)** Area of occupancy
+     - **(iii)** Area, extent and/or quality of habitat
+     - **(iv)** Number of locations or subpopulations
+     - **(v)** Number of mature individuals
+   - **(c)** Extreme fluctuations in:
+     - **(i)** Extent of occurrence
+     - **(ii)** Area of occupancy
+     - **(iii)** Number of locations or subpopulations
+     - **(iv)** Number of mature individuals
+
+<Note>
+The AssessmentAssistant can only check subcriteria (a), (b)(i), and (b)(ii) from GBIF data alone. Other subcriteria require field data and expert assessment.
+</Note>
+
+## Map Layers
+
+The component renders a Leaflet map with toggleable layers:
+
+<ParamField path="points" type="boolean" default={true}>
+  Occurrence points (colored by year: blue=old, red=recent)
+</ParamField>
+
+<ParamField path="hull" type="boolean" default={true}>
+  EOO convex hull (blue dashed polygon)
+</ParamField>
+
+<ParamField path="aooCells" type="boolean" default={true}>
+  AOO grid cells (amber squares)
+</ParamField>
+
+<ParamField path="clusters" type="boolean" default={false}>
+  Location clusters (purple circles)
+</ParamField>
+
+<ParamField path="uncertainty" type="boolean" default={false}>
+  GPS uncertainty circles (gray translucent)
+</ParamField>
+
+## Data Quality Checks
+
+The map highlights suspicious points in red:
+
+- **Null Island**: Coordinates near (0, 0) — often data entry errors
+- **Near poles**: Latitude > 85° — may indicate coordinate system errors
+
+<Warning>
+Review the sense-check map carefully before using results in an assessment. GBIF data may include erroneous records, museum specimens from outside the native range, and other quality issues.
+</Warning>
+
+## Workflow Example
+
+1. Open a species detail page
+2. Click "Assessment Assistant" tab
+3. Click "Run Analysis" to fetch GBIF data
+4. Review the sense-check map for outliers and data quality
+5. Adjust parameters:
+   - Increase `maxUncertainty` filter to remove low-quality coordinates
+   - Increase `minYear` to focus on recent records
+   - Enable `outlierDistance` to exclude Null Island records
+   - Toggle `aooMethod` and adjust `prevalence` if GBIF sampling is incomplete
+   - Adjust `clusterDistance` based on threat geography
+6. Click "Re-run Analysis" to recalculate
+7. Review threshold gauges and Criterion B assessment
+8. Copy parameter values to Red List assessment justification
+
+## Limitations
+
+<Warning>
+**This tool provides estimates only.** Always verify with:
+- Field surveys and expert knowledge
+- Habitat suitability models
+- Population data
+- Threat assessments
+- IUCN Red List Guidelines and Mapping Standards
+
+Automated estimates from GBIF data cannot replace expert Red List assessments.
+</Warning>
+
+### Known Issues
+
+- **GBIF sampling bias**: Undersampling in remote areas, oversampling near cities
+- **Location definition**: Clustering cannot infer threat-based location boundaries
+- **Temporal trends**: Based only on observation dates, not true range dynamics
+- **AOO underestimation**: "GBIF cells" method misses unsampled suitable habitat
+- **Preserved specimens**: Museum records may be from outside native range
+
+## Related Components
+
+- [OccurrenceMapRow](/components/occurrence-map) - Similar map component for exploring occurrence data
+- [RedListView](/components/red-list-view) - Main dashboard that embeds AssessmentAssistant

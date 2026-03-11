@@ -1,0 +1,780 @@
+---
+title: Red List API
+description: Access IUCN Red List species data, assessments, and statistics
+---
+
+## Get Species List
+
+Retrieve a list of species with their Red List assessments.
+
+<CodeGroup>
+```bash GET /api/redlist/species
+curl "https://your-domain.com/api/redlist/species?taxon=plantae&category=CR"
+```
+</CodeGroup>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group: `plantae`, `mammalia`, `aves`, `reptilia`, `amphibia`, `fishes`, `invertebrates`, `fungi`, or `all`
+</ParamField>
+
+<ParamField query="category" type="string">
+  Filter by Red List category: `EX`, `EW`, `CR`, `EN`, `VU`, `NT`, `LC`, `DD`, or `NE` (Not Evaluated)
+</ParamField>
+
+<ParamField query="search" type="string">
+  Search by scientific or common name
+</ParamField>
+
+<ParamField query="list" type="string">
+  Special parameter: set to `taxa` to get list of available taxa
+</ParamField>
+
+### Response
+
+<ResponseField name="species" type="array">
+  Array of species objects (url and assessment_count fields are stripped to reduce payload size)
+  
+  <Expandable title="Species Object">
+    <ResponseField name="sis_taxon_id" type="number">
+      IUCN SIS taxon ID
+    </ResponseField>
+    
+    <ResponseField name="assessment_id" type="number">
+      Current assessment ID
+    </ResponseField>
+    
+    <ResponseField name="scientific_name" type="string">
+      Scientific name
+    </ResponseField>
+    
+    <ResponseField name="common_name" type="string | null">
+      Common name (if available)
+    </ResponseField>
+    
+    <ResponseField name="family" type="string | null">
+      Taxonomic family
+    </ResponseField>
+    
+    <ResponseField name="category" type="string">
+      Red List category code
+    </ResponseField>
+    
+    <ResponseField name="assessment_date" type="string | null">
+      Assessment date (ISO 8601)
+    </ResponseField>
+    
+    <ResponseField name="year_published" type="string">
+      Year published
+    </ResponseField>
+    
+    <ResponseField name="population_trend" type="string | null">
+      Population trend: `Increasing`, `Stable`, `Decreasing`, or `Unknown`
+    </ResponseField>
+    
+    <ResponseField name="countries" type="string[]">
+      Array of ISO country codes
+    </ResponseField>
+    
+    <ResponseField name="previous_assessments" type="array">
+      Array of previous assessment objects with year, assessment_id, and category
+    </ResponseField>
+    
+    <ResponseField name="gbif_species_key" type="number">
+      GBIF species key (if matched)
+    </ResponseField>
+    
+    <ResponseField name="gbif_occurrence_count" type="number">
+      Total GBIF occurrences (if available)
+    </ResponseField>
+    
+    <ResponseField name="gbif_observations_after_assessment_year" type="number | null">
+      GBIF observations recorded after assessment year
+    </ResponseField>
+    
+    <ResponseField name="taxon_id" type="string">
+      Taxon ID (when using `all` taxon)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="total" type="number">
+  Total number of species returned
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Metadata about the dataset
+  
+  <Expandable title="Metadata Fields">
+    <ResponseField name="totalSpecies" type="number">
+      Total species in dataset
+    </ResponseField>
+    
+    <ResponseField name="fetchedAt" type="string">
+      When data was last fetched (ISO 8601)
+    </ResponseField>
+    
+    <ResponseField name="pagesProcessed" type="number">
+      Number of API pages processed
+    </ResponseField>
+    
+    <ResponseField name="byCategory" type="object">
+      Species count by category
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="taxon" type="object">
+  Taxon information
+  
+  <Expandable title="Taxon Fields">
+    <ResponseField name="id" type="string">
+      Taxon ID
+    </ResponseField>
+    
+    <ResponseField name="name" type="string">
+      Taxon name
+    </ResponseField>
+    
+    <ResponseField name="estimatedDescribed" type="number">
+      Estimated number of described species
+    </ResponseField>
+    
+    <ResponseField name="estimatedSource" type="string">
+      Source of estimate
+    </ResponseField>
+    
+    <ResponseField name="color" type="string">
+      Hex color code for UI
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "species": [
+    {
+      "sis_taxon_id": 164866,
+      "assessment_id": 200789789,
+      "scientific_name": "Acacia aneura",
+      "common_name": "Mulga",
+      "family": "Fabaceae",
+      "category": "LC",
+      "assessment_date": "2019-07-18",
+      "year_published": "2019",
+      "population_trend": "Stable",
+      "countries": ["AU"],
+      "previous_assessments": [],
+      "gbif_species_key": 2978223,
+      "gbif_occurrence_count": 15234,
+      "gbif_observations_after_assessment_year": 8456
+    }
+  ],
+  "total": 1,
+  "metadata": {
+    "totalSpecies": 45623,
+    "fetchedAt": "2024-03-15T10:30:00Z",
+    "pagesProcessed": 229,
+    "byCategory": {
+      "LC": 23456,
+      "NT": 5432,
+      "VU": 7890
+    }
+  },
+  "taxon": {
+    "id": "plantae",
+    "name": "Plantae",
+    "estimatedDescribed": 369000,
+    "estimatedSource": "POWO (2023)",
+    "color": "#10b981"
+  }
+}
+```
+
+---
+
+## Get Statistics
+
+Get Red List statistics for a taxonomic group.
+
+<CodeGroup>
+```bash GET /api/redlist/stats
+curl "https://your-domain.com/api/redlist/stats?taxon=mammalia"
+```
+</CodeGroup>
+
+<ParamField query="taxon" type="string" default="plantae">
+  Taxonomic group
+</ParamField>
+
+### Response
+
+<ResponseField name="totalAssessed" type="number">
+  Total number of assessed species
+</ResponseField>
+
+<ResponseField name="byCategory" type="array">
+  Array of category statistics
+  
+  <Expandable title="Category Object">
+    <ResponseField name="code" type="string">
+      Category code
+    </ResponseField>
+    
+    <ResponseField name="name" type="string">
+      Category name
+    </ResponseField>
+    
+    <ResponseField name="count" type="number">
+      Number of species in this category
+    </ResponseField>
+    
+    <ResponseField name="color" type="string">
+      Hex color code
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="sampleSize" type="number">
+  Total sample size (including NE species)
+</ResponseField>
+
+<ResponseField name="yearRanges" type="array">
+  Distribution by years since assessment
+</ResponseField>
+
+<ResponseField name="obsRanges" type="array">
+  Distribution by GBIF observation count ranges
+</ResponseField>
+
+<ResponseField name="countryCounts" type="object">
+  Species count by country code
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "totalAssessed": 6554,
+  "byCategory": [
+    {
+      "code": "EX",
+      "name": "Extinct",
+      "count": 85,
+      "color": "#000000"
+    },
+    {
+      "code": "CR",
+      "name": "Critically Endangered",
+      "count": 225,
+      "color": "#d81e05"
+    }
+  ],
+  "sampleSize": 8932,
+  "yearRanges": [
+    {
+      "range": "0-1 years",
+      "shortRange": "0-1y",
+      "count": 234
+    }
+  ],
+  "obsRanges": [
+    {
+      "range": "0",
+      "shortRange": "0",
+      "count": 1250
+    }
+  ],
+  "countryCounts": {
+    "US": 1234,
+    "AU": 892
+  }
+}
+```
+
+---
+
+## Get Trends
+
+Analyze observation trends for multiple species.
+
+<CodeGroup>
+```bash GET /api/redlist/trends
+curl "https://your-domain.com/api/redlist/trends?keys=123,456&categories=LC,EN&taxons=mammalia,aves"
+```
+</CodeGroup>
+
+<ParamField query="keys" type="string" required>
+  Comma-separated GBIF species keys
+</ParamField>
+
+<ParamField query="categories" type="string" required>
+  Comma-separated Red List categories (same order as keys)
+</ParamField>
+
+<ParamField query="taxons" type="string">
+  Comma-separated taxon IDs for effort normalization (same order as keys)
+</ParamField>
+
+<Note>Maximum 20 species per request</Note>
+
+### Response
+
+<ResponseField name="trends" type="object">
+  Object with species keys as keys and trend results as values
+  
+  <Expandable title="Trend Object">
+    <ResponseField name="direction" type="string">
+      Trend direction: `increasing`, `stable`, `declining`, or `insufficient`
+    </ResponseField>
+    
+    <ResponseField name="flag" type="string">
+      Category-change flag: `likely_upgraded`, `likely_downgraded`, `watch`, or `none`
+    </ResponseField>
+    
+    <ResponseField name="flagLabel" type="string">
+      Human-readable flag label
+    </ResponseField>
+    
+    <ResponseField name="yearCounts" type="array">
+      Array of {year, count} objects for recent years
+    </ResponseField>
+    
+    <ResponseField name="slope" type="number | null">
+      Trend slope (if sufficient data)
+    </ResponseField>
+    
+    <ResponseField name="interceptAt2020" type="number | null">
+      Intercept at 2020 (if sufficient data)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "trends": {
+    "123": {
+      "direction": "increasing",
+      "flag": "likely_upgraded",
+      "flagLabel": "Strong upward trend suggests potential for upgrade",
+      "yearCounts": [
+        {"year": 2020, "count": 100},
+        {"year": 2021, "count": 150},
+        {"year": 2022, "count": 200}
+      ],
+      "slope": 50,
+      "interceptAt2020": 100
+    }
+  }
+}
+```
+
+---
+
+## Get Taxa Summary
+
+Get summary statistics for all taxonomic groups.
+
+<CodeGroup>
+```bash GET /api/redlist/taxa
+curl "https://your-domain.com/api/redlist/taxa"
+```
+</CodeGroup>
+
+### Response
+
+<ResponseField name="taxa" type="array">
+  Array of taxon summary objects
+  
+  <Expandable title="Taxon Summary">
+    <ResponseField name="id" type="string">
+      Taxon ID
+    </ResponseField>
+    
+    <ResponseField name="name" type="string">
+      Taxon name
+    </ResponseField>
+    
+    <ResponseField name="color" type="string">
+      Hex color code
+    </ResponseField>
+    
+    <ResponseField name="estimatedDescribed" type="number">
+      Estimated described species
+    </ResponseField>
+    
+    <ResponseField name="available" type="boolean">
+      Whether data is available
+    </ResponseField>
+    
+    <ResponseField name="totalAssessed" type="number">
+      Number of assessed species
+    </ResponseField>
+    
+    <ResponseField name="percentAssessed" type="number">
+      Percentage assessed
+    </ResponseField>
+    
+    <ResponseField name="outdated" type="number">
+      Number of outdated assessments (>10 years old)
+    </ResponseField>
+    
+    <ResponseField name="percentOutdated" type="number">
+      Percentage outdated
+    </ResponseField>
+    
+    <ResponseField name="byCategory" type="object">
+      Species count by category
+    </ResponseField>
+    
+    <ResponseField name="totalGbifObservations" type="number">
+      Total GBIF observations
+    </ResponseField>
+    
+    <ResponseField name="meanGbifObsPerSpecies" type="number">
+      Mean observations per species
+    </ResponseField>
+    
+    <ResponseField name="medianGbifObsPerSpecies" type="number">
+      Median observations per species
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="globalGbifMedian" type="number">
+  Global median GBIF observations across all taxa
+</ResponseField>
+
+---
+
+## Get Species Details
+
+Get detailed information for a specific species, including GBIF occurrences and iNaturalist observations.
+
+<CodeGroup>
+```bash GET /api/redlist/species/:id
+curl "https://your-domain.com/api/redlist/species/164866?name=Acacia%20aneura&assessmentYear=2019&assessmentMonth=7"
+```
+</CodeGroup>
+
+<ParamField path="id" type="number" required>
+  IUCN SIS taxon ID
+</ParamField>
+
+<ParamField query="name" type="string">
+  Scientific name (for GBIF matching)
+</ParamField>
+
+<ParamField query="assessmentId" type="number">
+  Assessment ID (to fetch criteria)
+</ParamField>
+
+<ParamField query="assessmentYear" type="number">
+  Assessment year (for filtering GBIF data)
+</ParamField>
+
+<ParamField query="assessmentMonth" type="number">
+  Assessment month 1-12 (for more accurate GBIF filtering)
+</ParamField>
+
+### Response
+
+<ResponseField name="sis_taxon_id" type="number">
+  IUCN SIS taxon ID
+</ResponseField>
+
+<ResponseField name="criteria" type="string | null">
+  Red List criteria (e.g., "A2c")
+</ResponseField>
+
+<ResponseField name="commonName" type="string | null">
+  Common name
+</ResponseField>
+
+<ResponseField name="gbifUrl" type="string | null">
+  GBIF species page URL
+</ResponseField>
+
+<ResponseField name="gbifOccurrences" type="number | null">
+  Total GBIF occurrences (geo-referenced only)
+</ResponseField>
+
+<ResponseField name="gbifOccurrencesSinceAssessment" type="number | null">
+  GBIF occurrences since assessment date
+</ResponseField>
+
+<ResponseField name="gbifByRecordType" type="object | null">
+  Breakdown by record type
+  
+  <Expandable title="Record Type Counts">
+    <ResponseField name="humanObservation" type="number" />
+    <ResponseField name="preservedSpecimen" type="number" />
+    <ResponseField name="machineObservation" type="number" />
+    <ResponseField name="other" type="number" />
+    <ResponseField name="iNaturalist" type="number" />
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="gbifNewByRecordType" type="object | null">
+  Breakdown of new occurrences since assessment
+</ResponseField>
+
+<ResponseField name="gbifMatchStatus" type="object | null">
+  GBIF matching information
+  
+  <Expandable title="Match Status">
+    <ResponseField name="matchType" type="string">
+      Match type: `EXACT`, `FUZZY`, `VARIANT`, `HIGHERRANK`, or `NONE`
+    </ResponseField>
+    
+    <ResponseField name="matchedName" type="string">
+      Matched scientific name
+    </ResponseField>
+    
+    <ResponseField name="matchedRank" type="string">
+      Matched taxonomic rank
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="recentInatObservations" type="array">
+  Up to 5 recent iNaturalist observations
+  
+  <Expandable title="Observation Object">
+    <ResponseField name="url" type="string">
+      iNaturalist observation URL
+    </ResponseField>
+    
+    <ResponseField name="date" type="string | null">
+      Observation date
+    </ResponseField>
+    
+    <ResponseField name="imageUrl" type="string | null">
+      Image URL
+    </ResponseField>
+    
+    <ResponseField name="audioUrl" type="string | null">
+      Audio URL (for sound recordings)
+    </ResponseField>
+    
+    <ResponseField name="mediaType" type="string | null">
+      Media type: `StillImage`, `Sound`, or `MovingImage`
+    </ResponseField>
+    
+    <ResponseField name="location" type="string | null">
+      Location description
+    </ResponseField>
+    
+    <ResponseField name="observer" type="string | null">
+      Observer name
+    </ResponseField>
+    
+    <ResponseField name="gbifID" type="number | null">
+      GBIF occurrence ID
+    </ResponseField>
+    
+    <ResponseField name="decimalLatitude" type="number | null">
+      Latitude
+    </ResponseField>
+    
+    <ResponseField name="decimalLongitude" type="number | null">
+      Longitude
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="inatTotalCount" type="number">
+  Total iNaturalist observation count
+</ResponseField>
+
+<ResponseField name="inatDefaultImage" type="object | null">
+  Default species image from iNaturalist
+  
+  <Expandable title="Image URLs">
+    <ResponseField name="squareUrl" type="string | null">
+      Square thumbnail URL
+    </ResponseField>
+    
+    <ResponseField name="mediumUrl" type="string | null">
+      Medium size image URL
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="assessmentCount" type="number">
+  Number of historical assessments
+</ResponseField>
+
+---
+
+## Get Assessment Details
+
+Get full details of a specific Red List assessment.
+
+<CodeGroup>
+```bash GET /api/redlist/assessment/:id
+curl "https://your-domain.com/api/redlist/assessment/200789789"
+```
+</CodeGroup>
+
+<ParamField path="id" type="number" required>
+  Assessment ID
+</ParamField>
+
+### Response
+
+<ResponseField name="assessment_id" type="number">
+  Assessment ID
+</ResponseField>
+
+<ResponseField name="sis_taxon_id" type="number">
+  IUCN SIS taxon ID
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  IUCN Red List page URL
+</ResponseField>
+
+<ResponseField name="red_list_category" type="object">
+  Category information
+  
+  <Expandable title="Category">
+    <ResponseField name="code" type="string">
+      Category code
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      Category description
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="criteria" type="string | null">
+  Red List criteria
+</ResponseField>
+
+<ResponseField name="assessment_date" type="string | null">
+  Assessment date
+</ResponseField>
+
+<ResponseField name="year_published" type="number | null">
+  Publication year
+</ResponseField>
+
+<ResponseField name="possibly_extinct" type="boolean">
+  Possibly extinct flag
+</ResponseField>
+
+<ResponseField name="possibly_extinct_in_the_wild" type="boolean">
+  Possibly extinct in the wild flag
+</ResponseField>
+
+<ResponseField name="rationale" type="string | null">
+  Assessment rationale text
+</ResponseField>
+
+<ResponseField name="population" type="string | null">
+  Population information
+</ResponseField>
+
+<ResponseField name="habitat" type="string | null">
+  Habitat narrative
+</ResponseField>
+
+<ResponseField name="threats" type="string | null">
+  Threats narrative
+</ResponseField>
+
+<ResponseField name="conservation_actions" type="string | null">
+  Conservation actions narrative
+</ResponseField>
+
+<ResponseField name="use_trade" type="string | null">
+  Use and trade information
+</ResponseField>
+
+<ResponseField name="range" type="string | null">
+  Range description
+</ResponseField>
+
+<ResponseField name="population_trend" type="object | null">
+  Population trend
+  
+  <Expandable title="Trend">
+    <ResponseField name="code" type="string">
+      Trend code
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      Trend description
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="habitats" type="array | null">
+  Array of habitat classifications
+</ResponseField>
+
+<ResponseField name="threat_classification" type="array | null">
+  Array of threat classifications with timing, scope, and severity
+</ResponseField>
+
+<ResponseField name="conservation_actions_classification" type="array | null">
+  Array of conservation action classifications
+</ResponseField>
+
+<ResponseField name="systems" type="array | null">
+  Array of systems (terrestrial, marine, freshwater)
+</ResponseField>
+
+<ResponseField name="supplementary_info" type="object | null">
+  Quantitative metrics including EOO, AOO, population size, generation length, elevation limits, etc.
+</ResponseField>
+
+### Example Response
+
+```json
+{
+  "assessment_id": 200789789,
+  "sis_taxon_id": 164866,
+  "url": "https://www.iucnredlist.org/species/164866/200789789",
+  "red_list_category": {
+    "code": "LC",
+    "description": "Least Concern"
+  },
+  "criteria": null,
+  "assessment_date": "2019-07-18",
+  "year_published": 2019,
+  "rationale": "This species has a very large range...",
+  "population_trend": {
+    "code": "stable",
+    "description": "Stable"
+  },
+  "habitats": [
+    {
+      "code": "3.8",
+      "name": "Shrubland - Mediterranean-type Shrubby Vegetation",
+      "suitability": "Suitable",
+      "major_importance": true
+    }
+  ],
+  "threat_classification": [
+    {
+      "code": "2.1",
+      "name": "Agriculture & aquaculture - Annual & perennial non-timber crops",
+      "timing": "Ongoing",
+      "scope": "Minority (<50%)",
+      "severity": "Slow, Significant Declines",
+      "score": "Low Impact: 4"
+    }
+  ],
+  "supplementary_info": {
+    "estimated_extent_of_occurence": 5000000,
+    "population_size": "Unknown",
+    "generational_length": 15
+  }
+}
+```

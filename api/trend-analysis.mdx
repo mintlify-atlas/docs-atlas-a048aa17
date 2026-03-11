@@ -1,0 +1,382 @@
+---
+title: "Trend Analysis API"
+description: "Detect observation trends that suggest a species' IUCN category may need reassessment"
+---
+
+## Overview
+
+The trend analysis API detects whether GBIF observation patterns suggest a species' IUCN category may need reassessment. It uses **effort-adjusted median comparisons** to identify genuine population trends while compensating for data collection biases.
+
+### Key Features
+
+- **Effort normalization**: Adjusts for platform growth (citizen science) and disruptions (e.g., COVID-19) using taxon-level baselines
+- **Median-based**: Robust to outliers like bioblitz events and data dumps
+- **Rolling window**: Analyzes 10-year trends by default
+- **Conservation flags**: Produces actionable signals for reassessment priorities
+
+## Core Functions
+
+### `analyzeTrend`
+
+Analyzes observation trends from year-faceted GBIF data.
+
+**Signature:**
+```typescript
+function analyzeTrend(
+  yearCounts: YearCount[],
+  currentYear: number,
+  taxonYearCounts?: YearCount[]
+): Omit<TrendResult, "flag" | "flagLabel">
+```
+
+**Parameters:**
+
+<ParamField path="yearCounts" type="YearCount[]" required>
+  Array of per-year observation counts for the species
+  
+  ```typescript
+  interface YearCount {
+    year: number;
+    count: number;
+  }
+  ```
+</ParamField>
+
+<ParamField path="currentYear" type="number" required>
+  The current year (end of analysis window)
+</ParamField>
+
+<ParamField path="taxonYearCounts" type="YearCount[]">
+  Optional taxon-level baseline for effort normalization. When provided, species counts are adjusted by the ratio of average taxon-wide effort to each year's effort.
+</ParamField>
+
+**Returns:**
+
+```typescript
+interface TrendResult {
+  direction: TrendDirection;
+  changePercent: number;         // Negative = decline, positive = increase
+  yearCounts: YearCount[];       // Raw observations in window
+  adjustedYearCounts: YearCount[]; // Effort-adjusted observations
+  windowStart: number;
+  windowEnd: number;
+  earlierMedian: number;         // Median of earlier half
+  laterMedian: number;           // Median of later half
+  effortNormalized: boolean;
+  scalingFactors: Record<number, number>; // year → scaling factor
+}
+
+type TrendDirection = 
+  | "increasing" 
+  | "declining" 
+  | "stable" 
+  | "insufficient_data";
+```
+
+**Example:**
+
+```typescript
+import { analyzeTrend } from "@/lib/trend-analysis";
+
+const speciesData: YearCount[] = [
+  { year: 2017, count: 100 },
+  { year: 2018, count: 100 },
+  { year: 2019, count: 100 },
+  { year: 2020, count: 30 },  // COVID dip
+  { year: 2021, count: 30 },
+  { year: 2022, count: 100 },
+  { year: 2023, count: 100 },
+  { year: 2024, count: 100 },
+  { year: 2025, count: 100 },
+  { year: 2026, count: 100 }
+];
+
+// Without normalization: appears to decline
+const rawResult = analyzeTrend(speciesData, 2026);
+// rawResult.direction = "declining" (due to COVID years)
+
+// With taxon baseline: compensates for COVID
+const taxonBaseline: YearCount[] = [
+  { year: 2017, count: 1000000 },
+  // ... proportional COVID dip in taxon data
+];
+
+const normalizedResult = analyzeTrend(speciesData, 2026, taxonBaseline);
+// normalizedResult.direction = "stable" (COVID years scaled up)
+```
+
+### `computeTrendFlag`
+
+Combines observation trend with IUCN category to produce conservation-relevant flags.
+
+**Signature:**
+```typescript
+function computeTrendFlag(
+  direction: TrendDirection,
+  category: string,
+  totalRecentObs: number
+): { flag: TrendFlag | null; flagLabel: string | null }
+```
+
+**Parameters:**
+
+<ParamField path="direction" type="TrendDirection" required>
+  The trend direction from `analyzeTrend`
+</ParamField>
+
+<ParamField path="category" type="string" required>
+  IUCN Red List category (e.g., "CR", "EN", "VU", "LC", "DD")
+</ParamField>
+
+<ParamField path="totalRecentObs" type="number" required>
+  Total observations in the recent window (for DD threshold check)
+</ParamField>
+
+**Returns:**
+
+```typescript
+type TrendFlag =
+  | "potential_uplisting"    // LC/NT/VU + declining
+  | "data_available"         // DD + sufficient observations
+  | "potential_recovery"     // CR/EN + increasing
+  | "monitoring_needed";     // CR/EN + declining
+
+interface FlagResult {
+  flag: TrendFlag | null;
+  flagLabel: string | null;  // Human-readable label
+}
+```
+
+**Example:**
+
+```typescript
+import { computeTrendFlag } from "@/lib/trend-analysis";
+
+// LC species with declining observations
+const flag1 = computeTrendFlag("declining", "LC", 500);
+// { flag: "potential_uplisting", flagLabel: "Potential Uplisting" }
+
+// DD species with new data
+const flag2 = computeTrendFlag("stable", "DD", 100);
+// { flag: "data_available", flagLabel: "Data Now Available" }
+
+// CR species with increasing observations
+const flag3 = computeTrendFlag("increasing", "CR", 500);
+// { flag: "potential_recovery", flagLabel: "Possible Recovery" }
+
+// CR species with continuing decline
+const flag4 = computeTrendFlag("declining", "CR", 500);
+// { flag: "monitoring_needed", flagLabel: "Decline Continuing" }
+```
+
+### `computeScalingFactors`
+
+Computes per-year effort scaling factors from taxon-level year counts.
+
+**Signature:**
+```typescript
+function computeScalingFactors(
+  taxonYearCounts: YearCount[],
+  windowStart: number,
+  windowEnd: number
+): Record<number, number>
+```
+
+**Returns:**
+
+A map of `year → scalingFactor`:
+- Factor > 1: Below-average effort that year (scale counts up)
+- Factor < 1: Above-average effort that year (scale counts down)
+- Factor = 1: Average effort
+
+**Example:**
+
+```typescript
+import { computeScalingFactors } from "@/lib/trend-analysis";
+
+const taxonData: YearCount[] = [
+  { year: 2020, count: 300000 },  // COVID dip
+  { year: 2021, count: 1000000 }, // Normal
+];
+
+const factors = computeScalingFactors(taxonData, 2020, 2021);
+// { 2020: 2.17, 2021: 0.65 }
+// 2020 had below-average effort → scale species counts up by ~2.17
+```
+
+## Trend Detection Logic
+
+### Thresholds
+
+```typescript
+const MIN_YEARS_WITH_DATA = 4;       // Minimum years with ≥1 observation
+const MIN_TOTAL_OBSERVATIONS = 20;   // Minimum total observations
+const WINDOW_YEARS = 10;             // Analysis window size
+const DECLINE_THRESHOLD = 0.6;       // 40%+ drop to flag declining
+const INCREASE_THRESHOLD = 1.8;      // 80%+ rise to flag increasing
+const DD_DATA_THRESHOLD = 50;        // Min observations to flag DD species
+```
+
+### Algorithm
+
+1. **Window filtering**: Extract observations from the last 10 years
+2. **Effort adjustment** (if baseline provided):
+   - Compute mean taxon observations across window
+   - Calculate per-year scaling factor: `meanTaxon / taxonObsThatYear`
+   - Apply factors to species counts
+3. **Median comparison**:
+   - Split window at midpoint (years 1-5 vs 6-10)
+   - Compute median adjusted count for each half
+   - Calculate ratio: `laterMedian / earlierMedian`
+4. **Classification**:
+   - Ratio < 0.6 → "declining" (40%+ drop)
+   - Ratio > 1.8 → "increasing" (80%+ rise)
+   - Otherwise → "stable"
+
+### Why Median?
+
+Median is robust to outliers like bioblitz events:
+
+```typescript
+// A single bioblitz event doesn't skew the trend
+const counts = [50, 50, 50, 50, 5000]; // One huge outlier
+const median = 50; // Ignores the outlier
+const mean = 1050; // Heavily skewed
+```
+
+## Conservation Flags
+
+### Flag Metadata
+
+```typescript
+export const TREND_FLAG_META: Record<TrendFlag, {
+  label: string;
+  color: string;
+  icon: string;
+  description: string;
+}> = {
+  potential_uplisting: {
+    label: "Potential Uplisting",
+    color: "#ef4444", // red-500
+    icon: "↓",
+    description: "Observations declining significantly. Current low-threat category may need review."
+  },
+  data_available: {
+    label: "Data Now Available",
+    color: "#3b82f6", // blue-500
+    icon: "◆",
+    description: "Substantial GBIF data has accumulated for this Data Deficient species."
+  },
+  potential_recovery: {
+    label: "Possible Recovery",
+    color: "#22c55e", // green-500
+    icon: "↑",
+    description: "Observations increasing significantly. High-threat category may warrant downlisting review."
+  },
+  monitoring_needed: {
+    label: "Decline Continuing",
+    color: "#f59e0b", // amber-500
+    icon: "↓",
+    description: "Already-threatened species shows further observation decline."
+  }
+};
+```
+
+### Flag Assignment Rules
+
+| Direction | Category | Total Obs | Flag |
+|-----------|----------|-----------|------|
+| declining | LC/NT/VU | any | `potential_uplisting` |
+| declining | CR/EN | any | `monitoring_needed` |
+| increasing | CR/EN | any | `potential_recovery` |
+| stable/declining/increasing | DD | ≥50 | `data_available` |
+| insufficient_data | any | any | `null` |
+| stable | any | any | `null` |
+
+## Effort Normalization
+
+### Problem
+
+Raw observation counts are biased by:
+- **Citizen science growth**: More observers over time → inflated recent counts
+- **Data collection disruptions**: COVID lockdowns → reduced counts in 2020-2021
+- **Platform adoption**: iNaturalist growth → not all species benefit equally
+
+### Solution
+
+Adjust species counts relative to taxon-wide recording effort:
+
+```typescript
+factor[year] = meanTaxonObs / taxonObsThatYear
+adjustedCount[year] = speciesCount[year] * factor[year]
+```
+
+### Example: COVID Compensation
+
+```typescript
+// Species tracks taxon proportionally (same % decline)
+const species = [
+  { year: 2019, count: 100 },
+  { year: 2020, count: 30 },  // -70% due to COVID
+  { year: 2021, count: 100 }
+];
+
+const taxon = [
+  { year: 2019, count: 1000000 },
+  { year: 2020, count: 300000 },  // -70% due to COVID
+  { year: 2021, count: 1000000 }
+];
+
+// Scaling factor for 2020:
+// mean = 766,667, year = 300,000 → factor = 2.56
+// Adjusted 2020 count: 30 * 2.56 = 77
+
+// Result: trend appears stable (not declining)
+```
+
+## Usage in API Routes
+
+```typescript
+// app/src/app/api/redlist/trends/route.ts
+import { analyzeTrend, computeTrendFlag } from "@/lib/trend-analysis";
+
+// Fetch species observation counts by year from GBIF
+const speciesYearCounts = await fetchSpeciesYearFacets(speciesKey);
+
+// Fetch taxon baseline for effort normalization
+const taxonBaseline = await fetchTaxonYearFacets(taxonId);
+
+// Analyze trend with normalization
+const analysis = analyzeTrend(
+  speciesYearCounts,
+  currentYear,
+  taxonBaseline
+);
+
+// Combine with IUCN category to produce flag
+const { flag, flagLabel } = computeTrendFlag(
+  analysis.direction,
+  species.category,
+  analysis.adjustedYearCounts.reduce((sum, yc) => sum + yc.count, 0)
+);
+
+const result: TrendResult = {
+  ...analysis,
+  flag,
+  flagLabel
+};
+```
+
+## Known Limitations
+
+<Warning>
+  **No spatial deduplication**: Duplicate records at the same location may inflate counts. GBIF's `hasCoordinate` and `hasGeospatialIssue` filters provide some quality control, but perfect deduplication is not guaranteed.
+</Warning>
+
+<Info>
+  **Minimum data requirements**: Species need at least 4 years with observations and 20 total observations to compute a trend. Below these thresholds, the function returns `insufficient_data`.
+</Info>
+
+<Info>
+  **Effort normalization limitations**: Assumes species' observation probability tracks taxon-wide effort proportionally. This may not hold for species with restricted ranges or seasonal visibility.
+</Info>

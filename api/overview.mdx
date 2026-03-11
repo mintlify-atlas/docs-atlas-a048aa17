@@ -1,0 +1,111 @@
+---
+title: API Overview
+description: Overview of the Red List Dashboard API endpoints
+---
+
+The Red List Dashboard API provides comprehensive access to IUCN Red List data, GBIF occurrence records, CITES trade information, and species statistics.
+
+## Base URL
+
+All API endpoints are available at:
+
+```
+https://your-domain.com/api
+```
+
+## Authentication
+
+Most endpoints are public and do not require authentication. Some endpoints that proxy IUCN Red List API calls require server-side environment variables:
+
+- `RED_LIST_API_KEY` - IUCN Red List API key (for species details and assessments)
+- `SPECIES_PLUS_API_KEY` - Species+ API key (for CITES data)
+
+## Response Format
+
+All endpoints return JSON responses with appropriate HTTP status codes:
+
+- `200` - Success
+- `400` - Bad request (missing or invalid parameters)
+- `404` - Resource not found
+- `500` - Server error
+- `503` - Service unavailable (data not loaded)
+
+## Caching
+
+Responses include cache headers for optimal performance:
+
+- `Cache-Control: public, max-age=3600` - 1 hour cache (most endpoints)
+- `Cache-Control: public, max-age=300` - 5 minute cache (occurrence data)
+
+## Rate Limiting
+
+The API does not implement rate limiting, but please be considerate when making requests. Most data is cached server-side to reduce load on upstream APIs.
+
+## Core Endpoints
+
+<CardGroup cols={2}>
+  <Card title="Red List" icon="shield-check" href="/api/redlist">
+    Species assessments, statistics, and trends
+  </Card>
+  <Card title="Occurrences" icon="map-pin" href="/api/occurrences">
+    GBIF occurrence records and GeoJSON data
+  </Card>
+  <Card title="Species" icon="leaf" href="/api/species">
+    Species occurrence statistics by taxon
+  </Card>
+  <Card title="CITES" icon="scale-balanced" href="/api/cites">
+    CITES listings, trade data, and regulations
+  </Card>
+</CardGroup>
+
+## Taxon Parameters
+
+Many endpoints accept a `taxon` query parameter to filter data by taxonomic group:
+
+- `plantae` - Plants
+- `mammalia` - Mammals
+- `aves` - Birds
+- `reptilia` - Reptiles
+- `amphibia` - Amphibians
+- `fishes` - Fishes (Actinopterygii + Chondrichthyes)
+- `invertebrates` - Invertebrates (Insecta, Arachnida, etc.)
+- `fungi` - Fungi
+- `all` - All taxa combined
+
+## IUCN Red List Categories
+
+The following category codes are used throughout the API:
+
+- `EX` - Extinct
+- `EW` - Extinct in the Wild
+- `CR` - Critically Endangered
+- `EN` - Endangered
+- `VU` - Vulnerable
+- `NT` - Near Threatened
+- `LC` - Least Concern
+- `DD` - Data Deficient
+- `NE` - Not Evaluated
+
+## Error Responses
+
+Error responses include a descriptive message:
+
+```json
+{
+  "error": "Species data not available for Plantae. Run: npx tsx scripts/fetch-redlist-species.ts plantae"
+}
+```
+
+## Data Sources
+
+The API aggregates data from multiple sources:
+
+- **IUCN Red List API** - Conservation assessments and species information
+- **GBIF** - Occurrence records and biodiversity observations
+- **Species+** - CITES listings and trade regulations
+- **CITES Trade Database** - International trade records
+- **iNaturalist** - Community science observations (via GBIF)
+
+## Support
+
+For questions or issues with the API, please open an issue on the project repository.

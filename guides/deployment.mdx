@@ -1,0 +1,587 @@
+---
+title: Deployment
+description: Deploy the Red List Dashboard to Vercel and other platforms
+---
+
+The Red List Dashboard is optimized for deployment on [Vercel](https://vercel.com), the platform built by the creators of Next.js. It can also be deployed to other platforms that support Node.js applications.
+
+## Deploy to Vercel
+
+Vercel provides the simplest deployment experience with automatic builds, preview deployments, and CDN distribution.
+
+### Quick Deploy
+
+<Steps>
+  <Step title="Install Vercel CLI">
+    Install the Vercel CLI globally:
+
+    <CodeGroup>
+      ```bash npm
+      npm install -g vercel
+      ```
+
+      ```bash yarn
+      yarn global add vercel
+      ```
+
+      ```bash pnpm
+      pnpm add -g vercel
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Navigate to the app directory">
+    The Next.js application must be deployed from the `app` directory:
+
+    ```bash
+    cd app
+    ```
+  </Step>
+
+  <Step title="Deploy with Vercel CLI">
+    Run the Vercel deployment command:
+
+    ```bash
+    vercel
+    ```
+
+    Follow the interactive prompts:
+    - Set up and deploy? **Yes**
+    - Which scope? Select your account/team
+    - Link to existing project? **No** (or Yes if updating)
+    - Project name? Accept default or customize
+    - In which directory is your code located? **`./`** (current directory)
+    - Override settings? **No** (Vercel auto-detects Next.js)
+  </Step>
+
+  <Step title="Configure environment variables">
+    Add your IUCN API key to Vercel:
+
+    ```bash
+    vercel env add RED_LIST_API_KEY
+    ```
+
+    Or via the Vercel Dashboard:
+    1. Go to your project settings
+    2. Navigate to **Environment Variables**
+    3. Add `RED_LIST_API_KEY` with your API key value
+    4. Select environments: Production, Preview, Development
+  </Step>
+
+  <Step title="Deploy to production">
+    Deploy your application to production:
+
+    ```bash
+    vercel --prod
+    ```
+
+    Your dashboard will be live at `https://your-project.vercel.app`
+  </Step>
+</Steps>
+
+### GitHub Integration
+
+For automatic deployments on every push:
+
+<Steps>
+  <Step title="Push to GitHub">
+    Create a GitHub repository and push your code:
+
+    ```bash
+    git init
+    git add .
+    git commit -m "Initial commit"
+    git branch -M main
+    git remote add origin https://github.com/yourusername/red-list-dashboard.git
+    git push -u origin main
+    ```
+  </Step>
+
+  <Step title="Connect to Vercel">
+    1. Go to [vercel.com/new](https://vercel.com/new)
+    2. Import your GitHub repository
+    3. Set **Root Directory** to `app`
+    4. Vercel auto-detects Next.js framework
+    5. Click **Deploy**
+  </Step>
+
+  <Step title="Configure environment variables">
+    In your Vercel project settings:
+    - Add `RED_LIST_API_KEY` environment variable
+    - Select all environments (Production, Preview, Development)
+  </Step>
+
+  <Step title="Enable automatic deployments">
+    Every push to `main` now triggers a production deployment.
+    Pull requests automatically get preview deployments.
+  </Step>
+</Steps>
+
+<Note>
+  Vercel automatically detects the `vercel.json` configuration file in your `app` directory, which specifies the Next.js framework.
+</Note>
+
+## Vercel Configuration
+
+The repository includes a `vercel.json` configuration file:
+
+```json
+{
+  "framework": "nextjs"
+}
+```
+
+This minimal configuration is sufficient for most deployments. You can extend it with additional options:
+
+```json
+{
+  "framework": "nextjs",
+  "buildCommand": "npm run build",
+  "devCommand": "npm run dev",
+  "installCommand": "npm install",
+  "regions": ["iad1"],
+  "env": {
+    "NEXT_PUBLIC_APP_NAME": "Red List Dashboard"
+  }
+}
+```
+
+### Build Configuration
+
+Vercel automatically:
+- Detects Next.js 16 and uses the appropriate build settings
+- Installs dependencies via `npm install` (or detects lockfile for yarn/pnpm)
+- Runs `npm run build` to create the production build
+- Deploys to a global CDN with edge caching
+
+### Custom Build Settings
+
+If you need custom build settings, configure them in Vercel Dashboard:
+
+1. **Project Settings** → **General**
+2. **Build & Development Settings:**
+   - **Framework Preset:** Next.js
+   - **Root Directory:** `app`
+   - **Build Command:** `npm run build` (default)
+   - **Output Directory:** `.next` (auto-detected)
+   - **Install Command:** `npm install` (default)
+
+## Data Deployment Strategy
+
+The Red List Dashboard uses pre-computed data files for performance. You have two options for data management:
+
+### Option 1: Deploy with Static Data
+
+**Best for:** Infrequent updates, smaller datasets
+
+<Steps>
+  <Step title="Generate all data locally">
+    ```bash
+    cd app
+    npx tsx scripts/fetch-all-taxa.ts
+    npx tsx scripts/generate-taxa-summary.ts
+    ```
+  </Step>
+
+  <Step title="Commit data files">
+    ```bash
+    git add data/
+    git commit -m "Update IUCN and GBIF data"
+    git push
+    ```
+  </Step>
+
+  <Step title="Automatic deployment">
+    Vercel deploys the updated data with your application
+  </Step>
+</Steps>
+
+<Warning>
+  Large data files may increase build times and deployment size. The complete dataset for all taxa is approximately 500-700 MB. Consider using Option 2 for large datasets.
+</Warning>
+
+### Option 2: External Data Storage
+
+**Best for:** Large datasets, frequent updates
+
+<Steps>
+  <Step title="Upload data to cloud storage">
+    Upload your `data/` directory to:
+    - Amazon S3
+    - Google Cloud Storage
+    - Vercel Blob Storage
+    - Any CDN
+  </Step>
+
+  <Step title="Modify API routes">
+    Update your API routes to fetch from external storage:
+
+    ```typescript
+    // app/api/taxa/route.ts
+    const response = await fetch('https://your-cdn.com/data/taxa-summary.json');
+    const data = await response.json();
+    return Response.json(data);
+    ```
+  </Step>
+
+  <Step title="Add storage URLs to environment">
+    ```bash
+    vercel env add DATA_STORAGE_URL
+    # Enter: https://your-cdn.com/data
+    ```
+  </Step>
+</Steps>
+
+## Deploy to Other Platforms
+
+### Docker Deployment
+
+Create a `Dockerfile` in the `app` directory:
+
+```dockerfile
+FROM node:20-alpine AS base
+
+# Install dependencies
+FROM base AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Build application
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+# Production image
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+USER nextjs
+EXPOSE 3000
+ENV PORT=3000
+
+CMD ["node", "server.js"]
+```
+
+Build and run:
+
+```bash
+docker build -t red-list-dashboard .
+docker run -p 3000:3000 -e RED_LIST_API_KEY=your_key red-list-dashboard
+```
+
+### Netlify Deployment
+
+<Steps>
+  <Step title="Install Netlify CLI">
+    ```bash
+    npm install -g netlify-cli
+    ```
+  </Step>
+
+  <Step title="Build the application">
+    ```bash
+    cd app
+    npm run build
+    ```
+  </Step>
+
+  <Step title="Deploy to Netlify">
+    ```bash
+    netlify deploy --prod
+    ```
+  </Step>
+
+  <Step title="Configure build settings">
+    In `netlify.toml`:
+    ```toml
+    [build]
+      base = "app"
+      command = "npm run build"
+      publish = ".next"
+
+    [[plugins]]
+      package = "@netlify/plugin-nextjs"
+    ```
+  </Step>
+</Steps>
+
+### Self-Hosted (Node.js)
+
+For self-hosted deployment on a VPS or dedicated server:
+
+<Steps>
+  <Step title="Build the application">
+    ```bash
+    cd app
+    npm run build
+    ```
+  </Step>
+
+  <Step title="Start the production server">
+    ```bash
+    npm run start
+    ```
+  </Step>
+
+  <Step title="Use a process manager">
+    Use PM2 for process management:
+
+    ```bash
+    npm install -g pm2
+    pm2 start npm --name "red-list-dashboard" -- start
+    pm2 save
+    pm2 startup
+    ```
+  </Step>
+
+  <Step title="Configure reverse proxy">
+    Use nginx to proxy requests:
+
+    ```nginx
+    server {
+      listen 80;
+      server_name your-domain.com;
+
+      location / {
+        proxy_pass http://localhost:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+      }
+    }
+    ```
+  </Step>
+</Steps>
+
+## Production Optimization
+
+### Environment Variables
+
+Set these for production deployments:
+
+```bash
+NODE_ENV=production
+NEXT_TELEMETRY_DISABLED=1
+RED_LIST_API_KEY=your_api_key
+```
+
+### Build Optimization
+
+Enable production optimizations in `next.config.ts`:
+
+```typescript
+const nextConfig: NextConfig = {
+  // Enable React strict mode
+  reactStrictMode: true,
+
+  // Compress output
+  compress: true,
+
+  // Generate standalone output for Docker
+  output: 'standalone',
+
+  // Enable SWC minification
+  swcMinify: true,
+
+  // Optimize images
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
+  },
+};
+```
+
+### Performance Monitoring
+
+Enable Vercel Analytics:
+
+```bash
+npm install @vercel/analytics
+```
+
+Update `app/layout.tsx`:
+
+```typescript
+import { Analytics } from '@vercel/analytics/react';
+
+export default function RootLayout({ children }) {
+  return (
+    <html>
+      <body>
+        {children}
+        <Analytics />
+      </body>
+    </html>
+  );
+}
+```
+
+The dashboard already includes `@vercel/analytics` in `package.json`.
+
+## Deployment Checklist
+
+Before deploying to production:
+
+<Steps>
+  <Step title="Data preparation">
+    - [ ] Fetch all IUCN Red List data
+    - [ ] Fetch all GBIF occurrence data
+    - [ ] Generate taxa summary
+    - [ ] Verify data file sizes (consider external storage for >100 MB)
+  </Step>
+
+  <Step title="Environment configuration">
+    - [ ] Set `RED_LIST_API_KEY` environment variable
+    - [ ] Set `NODE_ENV=production`
+    - [ ] Configure any custom environment variables
+  </Step>
+
+  <Step title="Build verification">
+    - [ ] Run `npm run build` locally to verify successful build
+    - [ ] Test production build with `npm run start`
+    - [ ] Check for TypeScript errors with `npm run lint`
+  </Step>
+
+  <Step title="Deployment settings">
+    - [ ] Configure root directory to `app`
+    - [ ] Verify framework preset is Next.js
+    - [ ] Set up custom domain (if applicable)
+    - [ ] Configure SSL/TLS certificates
+  </Step>
+
+  <Step title="Post-deployment">
+    - [ ] Verify dashboard loads correctly
+    - [ ] Test taxa table and species filtering
+    - [ ] Check GBIF data integration
+    - [ ] Monitor build and runtime logs
+  </Step>
+</Steps>
+
+## Continuous Updates
+
+For keeping your deployed dashboard up-to-date:
+
+### Automated Data Refresh
+
+Set up a cron job or GitHub Action to refresh data:
+
+```yaml
+# .github/workflows/update-data.yml
+name: Update IUCN and GBIF Data
+
+on:
+  schedule:
+    - cron: '0 0 1 * *' # Monthly on the 1st at midnight
+  workflow_dispatch: # Manual trigger
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '20'
+      
+      - name: Install dependencies
+        run: |
+          cd app
+          npm install
+      
+      - name: Fetch Red List data
+        env:
+          RED_LIST_API_KEY: ${{ secrets.RED_LIST_API_KEY }}
+        run: |
+          cd app
+          npx tsx scripts/fetch-all-taxa.ts
+      
+      - name: Generate summary
+        run: |
+          cd app
+          npx tsx scripts/generate-taxa-summary.ts
+      
+      - name: Commit and push
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add app/data/
+          git commit -m "Update IUCN data [automated]" || exit 0
+          git push
+```
+
+Add your `RED_LIST_API_KEY` to GitHub Secrets in repository settings.
+
+## Troubleshooting Deployment
+
+### Build Failures
+
+**Issue:** Build fails with "Module not found"
+
+**Solution:** Ensure all dependencies are listed in `package.json`:
+```bash
+cd app
+npm install
+npm run build
+```
+
+**Issue:** Out of memory during build
+
+**Solution:** Increase Node.js memory limit:
+```json
+// package.json
+{
+  "scripts": {
+    "build": "NODE_OPTIONS='--max-old-space-size=4096' next build"
+  }
+}
+```
+
+### Runtime Errors
+
+**Issue:** API routes return 500 errors
+
+**Solution:** Check that data files exist in `app/data/` directory
+
+**Issue:** Environment variables not working
+
+**Solution:** Verify variables are set in deployment platform and restart the application
+
+### Performance Issues
+
+**Issue:** Slow initial page loads
+
+**Solution:** 
+- Enable edge caching in Vercel
+- Consider splitting large data files
+- Implement incremental static regeneration (ISR)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/guides/installation">
+    Set up your development environment
+  </Card>
+  
+  <Card title="Data Scripts" icon="database" href="/guides/data-scripts">
+    Learn how to refresh your production data
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/guides/configuration">
+    Customize your deployment settings
+  </Card>
+</CardGroup>

@@ -1,0 +1,94 @@
+---
+title: Introduction
+description: A web application for visualizing IUCN Red List assessment coverage and prioritization, integrated with GBIF occurrence records
+---
+
+# Welcome to Red List Dashboard
+
+Red List Dashboard is a powerful web application designed for conservation researchers and professionals to visualize **IUCN Red List assessment coverage and prioritization**. By integrating real-world observation data from GBIF (Global Biodiversity Information Facility), the dashboard helps identify species that may need reassessment based on new evidence.
+
+<CardGroup cols={2}>
+  <Card title="Get Started" icon="rocket" href="/quickstart">
+    Install and run the dashboard locally in minutes
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture">
+    Understand how the system works
+  </Card>
+  <Card title="Core Features" icon="grid" href="/features/taxa-summary">
+    Explore interactive filtering and visualization
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Access Red List and GBIF data programmatically
+  </Card>
+</CardGroup>
+
+## Core Purpose
+
+The dashboard answers critical conservation questions:
+
+- **Which species haven't been reassessed in 10+ years?** Identify species with stale assessments that may need attention
+- **Have new observations accumulated since the last assessment?** Track evidence accumulation from citizen science and research
+- **Where are the knowledge gaps across taxonomic groups?** Visualize coverage and prioritize reassessment efforts
+
+## Key Innovation
+
+The dashboard's primary innovation is **linking IUCN assessment data to real-world observations**. For each species, GBIF records are split into two temporal windows:
+
+1. **Records at Assessment** — All occurrence data available when the assessment was made
+2. **New Records Since** — Observations added after the assessment date
+
+This temporal split reveals where new evidence has emerged, helping prioritize reassessment efforts based on data availability rather than intuition alone.
+
+## What You Can Do
+
+<CardGroup cols={2}>
+  <Card title="Filter by Taxa" icon="paw">
+    Drill down into 8 taxonomic groups including mammals, birds, reptiles, amphibians, fish, invertebrates, plants, and fungi
+  </Card>
+  <Card title="Prioritize Species" icon="ranking-star">
+    Use automated scoring based on assessment age, new data, and threat category to identify urgent reassessment candidates
+  </Card>
+  <Card title="Visualize Trends" icon="chart-line">
+    Detect observation patterns suggesting potential uplisting, recovery, or data availability for Data Deficient species
+  </Card>
+  <Card title="Explore Occurrences" icon="map">
+    View interactive maps with GBIF occurrence points and iNaturalist photos for each species
+  </Card>
+</CardGroup>
+
+## Real-World Example
+
+Consider the **Karoo Rock Elephant-Shrew** (*Elephantulus pilicaudus*):
+
+- Listed as **Data Deficient** for 12 years with no reassessment
+- Dashboard reveals **8 new iNaturalist observations** since the last assessment
+- Shows precise locations where the species has been documented
+- Provides evidence that reassessment could now be justified
+
+This is exactly the type of insight the dashboard is designed to surface automatically across thousands of species.
+
+## Tech Stack
+
+Built with modern web technologies for performance and maintainability:
+
+- **Next.js 16** + **React 19** for the frontend
+- **TypeScript** for type safety
+- **Tailwind CSS** for styling
+- **Recharts** for interactive visualizations
+- **React-Leaflet** for mapping with OpenStreetMap
+- **IUCN Red List API** for assessment data
+- **GBIF API** for occurrence records
+
+## Get Started
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="play" href="/quickstart">
+    Run locally in 5 minutes
+  </Card>
+  <Card title="Configuration" icon="gear" href="/guides/configuration">
+    Set up API keys and environment
+  </Card>
+  <Card title="Data Scripts" icon="database" href="/guides/data-scripts">
+    Fetch and process Red List data
+  </Card>
+</CardGroup>

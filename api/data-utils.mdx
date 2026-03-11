@@ -1,0 +1,473 @@
+---
+title: "Data Utilities API"
+description: "Pure data-processing helpers for parsing GBIF data and computing species statistics"
+---
+
+## Overview
+
+The data utilities API provides reusable functions for parsing GBIF CSV files, filtering species data, computing distributions, and formatting quantities. These functions are extracted from API routes for testability and reuse.
+
+## Types
+
+### `SpeciesRecord`
+
+Core data structure representing a species with GBIF occurrence data:
+
+```typescript
+interface SpeciesRecord {
+  species_key: number;
+  occurrence_count: number;
+  observations_after_assessment_year?: number | null;
+  scientific_name?: string;
+  redlist_category?: string | null;
+}
+```
+
+## CSV Parsing
+
+### `parseGbifCsvLine`
+
+Parses a single CSV line from a GBIF data file.
+
+**Signature:**
+```typescript
+function parseGbifCsvLine(
+  line: string,
+  opts: {
+    hasScientificName: boolean;
+    hasSinceAssessment: boolean;
+  }
+): SpeciesRecord
+```
+
+**CSV Format:**
+```
+species_key,observations_total,scientific_name,common_name,observations_after_assessment_year
+```
+
+<Info>
+  **Comma handling**: The parser uses `indexOf` rather than `split(",")` because `common_name` may contain commas (e.g., "Smith's Frog, Cape Variant").
+</Info>
+
+**Parameters:**
+
+<ParamField path="line" type="string" required>
+  A single CSV line (no header)
+</ParamField>
+
+<ParamField path="opts.hasScientificName" type="boolean" required>
+  Whether the CSV includes a `scientific_name` column
+</ParamField>
+
+<ParamField path="opts.hasSinceAssessment" type="boolean" required>
+  Whether the CSV includes an `observations_after_assessment_year` column
+</ParamField>
+
+**Returns:**
+
+A `SpeciesRecord` object with parsed data. Numeric fields that fail to parse are returned as `NaN`.
+
+**Example:**
+
+```typescript
+import { parseGbifCsvLine } from "@/lib/data-utils";
+
+const line = "2435099,52341,Panthera leo,Lion,1234";
+
+const record = parseGbifCsvLine(line, {
+  hasScientificName: true,
+  hasSinceAssessment: true
+});
+
+// Result:
+// {
+//   species_key: 2435099,
+//   occurrence_count: 52341,
+//   scientific_name: "Panthera leo",
+//   observations_after_assessment_year: 1234
+// }
+```
+
+**Edge Cases:**
+
+```typescript
+// Common name with commas
+const line = "2435099,100,Rana capensis,Some, Complex Name,42";
+const record = parseGbifCsvLine(line, {
+  hasScientificName: true,
+  hasSinceAssessment: true
+});
+// observations_after_assessment_year = 42 (uses lastIndexOf)
+
+// Empty since-assessment field
+const line = "2435099,100,Rana capensis,Common Name,";
+const record = parseGbifCsvLine(line, {
+  hasScientificName: true,
+  hasSinceAssessment: true
+});
+// observations_after_assessment_year = null
+
+// Non-numeric since-assessment
+const line = "2435099,100,Rana capensis,Common Name,N/A";
+const record = parseGbifCsvLine(line, {
+  hasScientificName: true,
+  hasSinceAssessment: true
+});
+// observations_after_assessment_year = null
+```
+
+### `parseGbifCsv`
+
+Parses a full GBIF CSV string (header + data rows) into an array of `SpeciesRecord` objects.
+
+**Signature:**
+```typescript
+function parseGbifCsv(csvContent: string): SpeciesRecord[]
+```
+
+**Features:**
+- Automatically detects column presence from header row
+- Skips rows with invalid `species_key` or `occurrence_count` (NaN)
+- Handles both `observations_after_assessment_year` and `occurrences_since_assessment` headers
+
+**Parameters:**
+
+<ParamField path="csvContent" type="string" required>
+  Full CSV content including header row
+</ParamField>
+
+**Returns:**
+
+Array of parsed `SpeciesRecord` objects. Empty array if CSV is empty or has no data rows.
+
+**Example:**
+
+```typescript
+import { parseGbifCsv } from "@/lib/data-utils";
+
+const csv = `species_key,observations_total,scientific_name,common_name,observations_after_assessment_year
+2435099,100,Panthera leo,Lion,42
+5219404,200,Rana capensis,Cape Rain Frog,10`;
+
+const records = parseGbifCsv(csv);
+
+// Result: [
+//   {
+//     species_key: 2435099,
+//     occurrence_count: 100,
+//     scientific_name: "Panthera leo",
+//     observations_after_assessment_year: 42
+//   },
+//   {
+//     species_key: 5219404,
+//     occurrence_count: 200,
+//     scientific_name: "Rana capensis",
+//     observations_after_assessment_year: 10
+//   }
+// ]
+```
+
+**Header Detection:**
+
+```typescript
+// Minimal CSV without optional columns
+const csv = `species_key,observations_total
+2435099,100`;
+
+const records = parseGbifCsv(csv);
+// Result: [{ species_key: 2435099, occurrence_count: 100 }]
+// scientific_name and observations_after_assessment_year are undefined/null
+```
+
+## Filtering and Pagination
+
+### `filterSpecies`
+
+Filters species records by occurrence count range and optional Red List category.
+
+**Signature:**
+```typescript
+function filterSpecies(
+  data: SpeciesRecord[],
+  opts: {
+    minCount: number;
+    maxCount: number;
+    redlistFilter: string | null;
+  }
+): SpeciesRecord[]
+```
+
+**Parameters:**
+
+<ParamField path="data" type="SpeciesRecord[]" required>
+  Array of species records to filter
+</ParamField>
+
+<ParamField path="opts.minCount" type="number" required>
+  Minimum occurrence count (inclusive)
+</ParamField>
+
+<ParamField path="opts.maxCount" type="number" required>
+  Maximum occurrence count (inclusive)
+</ParamField>
+
+<ParamField path="opts.redlistFilter" type="string | null" required>
+  Red List category to filter by, or `"all"` / `null` for no category filter.
+  Use `"NE"` to filter for species with no Red List category (null).
+</ParamField>
+
+**Returns:**
+
+Filtered array of `SpeciesRecord` objects.
+
+**Example:**
+
+```typescript
+import { filterSpecies } from "@/lib/data-utils";
+
+const data: SpeciesRecord[] = [
+  { species_key: 1, occurrence_count: 5, redlist_category: "CR" },
+  { species_key: 2, occurrence_count: 50, redlist_category: "EN" },
+  { species_key: 3, occurrence_count: 500, redlist_category: "VU" },
+  { species_key: 4, occurrence_count: 5000, redlist_category: null },
+  { species_key: 5, occurrence_count: 1, redlist_category: "CR" }
+];
+
+// Filter by count range
+const result1 = filterSpecies(data, {
+  minCount: 10,
+  maxCount: 1000,
+  redlistFilter: null
+});
+// Result: [species 2, 3] (50 and 500 counts)
+
+// Filter by category
+const result2 = filterSpecies(data, {
+  minCount: 0,
+  maxCount: 999999,
+  redlistFilter: "CR"
+});
+// Result: [species 1, 5] (both CR)
+
+// Filter for Not Evaluated (NE)
+const result3 = filterSpecies(data, {
+  minCount: 0,
+  maxCount: 999999,
+  redlistFilter: "NE"
+});
+// Result: [species 4] (null category)
+
+// Combine filters
+const result4 = filterSpecies(data, {
+  minCount: 2,
+  maxCount: 100,
+  redlistFilter: "CR"
+});
+// Result: [species 1] (CR with 5 observations)
+```
+
+### `paginate`
+
+Paginates an array. Pages are 1-indexed.
+
+**Signature:**
+```typescript
+function paginate<T>(
+  items: T[],
+  page: number,
+  limit: number
+): T[]
+```
+
+**Parameters:**
+
+<ParamField path="items" type="T[]" required>
+  Array to paginate
+</ParamField>
+
+<ParamField path="page" type="number" required>
+  Page number (1-indexed)
+</ParamField>
+
+<ParamField path="limit" type="number" required>
+  Number of items per page
+</ParamField>
+
+**Returns:**
+
+Sliced array for the requested page.
+
+**Example:**
+
+```typescript
+import { paginate } from "@/lib/data-utils";
+
+const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+paginate(items, 1, 3); // [1, 2, 3] (page 1)
+paginate(items, 2, 3); // [4, 5, 6] (page 2)
+paginate(items, 4, 3); // [10]      (partial last page)
+paginate(items, 5, 3); // []        (out of range)
+```
+
+## Statistics
+
+### `computeDistribution`
+
+Computes occurrence-count distribution buckets from an array of counts.
+
+**Signature:**
+```typescript
+function computeDistribution(counts: number[]): {
+  eq1: number;                 // Exactly 1 observation
+  gt1_lte10: number;          // 2-10 observations
+  gt10_lte100: number;        // 11-100 observations
+  gt100_lte1000: number;      // 101-1,000 observations
+  gt1000_lte10000: number;    // 1,001-10,000 observations
+  gt10000: number;            // >10,000 observations
+}
+```
+
+**Parameters:**
+
+<ParamField path="counts" type="number[]" required>
+  Array of occurrence counts
+</ParamField>
+
+**Returns:**
+
+Object with counts for each bucket.
+
+**Example:**
+
+```typescript
+import { computeDistribution } from "@/lib/data-utils";
+
+const counts = [1, 1, 5, 10, 50, 100, 500, 5000, 50000];
+
+const dist = computeDistribution(counts);
+
+// Result:
+// {
+//   eq1: 2,                    // [1, 1]
+//   gt1_lte10: 2,             // [5, 10]
+//   gt10_lte100: 2,           // [50, 100]
+//   gt100_lte1000: 1,         // [500]
+//   gt1000_lte10000: 1,       // [5000]
+//   gt10000: 1                // [50000]
+// }
+```
+
+**Boundary Values:**
+
+```typescript
+const counts = [1, 10, 100, 1000, 10000];
+const dist = computeDistribution(counts);
+
+// Result:
+// {
+//   eq1: 1,           // exactly 1
+//   gt1_lte10: 1,     // 10 is ≤10
+//   gt10_lte100: 1,   // 100 is ≤100
+//   gt100_lte1000: 1, // 1000 is ≤1000
+//   gt1000_lte10000: 1, // 10000 is ≤10000
+//   gt10000: 0
+// }
+```
+
+## Formatting
+
+### `fmtQty`
+
+Formats a large number for display with SI suffixes.
+
+**Signature:**
+```typescript
+function fmtQty(n: number): string
+```
+
+**Parameters:**
+
+<ParamField path="n" type="number" required>
+  Number to format
+</ParamField>
+
+**Returns:**
+
+Formatted string with "k" (thousands) or "M" (millions) suffix.
+
+**Formatting Rules:**
+
+| Range | Format | Decimals |
+|-------|--------|----------|
+| ≥1,000,000 | `N.NM` | Always 1 decimal |
+| ≥10,000 | `NNk` | No decimals |
+| ≥1,000 | `N.Nk` | 1 decimal |
+| &lt;1,000 | locale string | Native format |
+
+**Example:**
+
+```typescript
+import { fmtQty } from "@/lib/data-utils";
+
+fmtQty(2_300_000);  // "2.3M"
+fmtQty(1_000_000);  // "1.0M"
+fmtQty(50_000);     // "50k"
+fmtQty(10_000);     // "10k"
+fmtQty(1_500);      // "1.5k"
+fmtQty(1_000);      // "1.0k"
+fmtQty(999);        // "999"
+fmtQty(0);          // "0"
+```
+
+## Usage in API Routes
+
+These utilities are used throughout the API routes for data processing:
+
+```typescript
+// app/src/app/api/species/route.ts
+import {
+  parseGbifCsvLine,
+  filterSpecies,
+  paginate,
+  computeDistribution
+} from "@/lib/data-utils";
+
+// Load and parse CSV data
+const fileContent = await fs.readFile(csvPath, "utf-8");
+const lines = fileContent.trim().split("\n");
+const header = lines[0];
+
+const hasScientificName = header.includes("scientific_name");
+const hasSinceAssessment = header.includes("observations_after_assessment_year");
+
+// Parse each line
+const records = lines.slice(1).map(line =>
+  parseGbifCsvLine(line, { hasScientificName, hasSinceAssessment })
+);
+
+// Apply filters
+const filtered = filterSpecies(records, {
+  minCount: 10,
+  maxCount: 10000,
+  redlistFilter: "CR"
+});
+
+// Compute distribution for summary stats
+const distribution = computeDistribution(
+  records.map(r => r.occurrence_count)
+);
+
+// Paginate results
+const page1 = paginate(filtered, 1, 100);
+```
+
+## Testing
+
+All utility functions are pure (no side effects) and thoroughly tested. See:
+- `/home/daytona/workspace/source/app/src/lib/__tests__/data-utils.test.ts`
+
+Run tests with:
+```bash
+npm test data-utils
+```

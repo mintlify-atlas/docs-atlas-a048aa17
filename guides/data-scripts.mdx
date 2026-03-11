@@ -1,0 +1,335 @@
+---
+title: Data Scripts
+description: Fetch and process IUCN Red List and GBIF occurrence data
+---
+
+The Red List Dashboard uses pre-computed data files to ensure fast page loads and reduce API calls. Several TypeScript scripts are provided to fetch, enrich, and generate this data.
+
+## Overview
+
+All data scripts are located in `app/scripts/` and use [tsx](https://github.com/privatenumber/tsx) to run TypeScript directly without compilation.
+
+### Available Scripts
+
+| Script | Purpose | Runtime |
+|--------|---------|---------|
+| `fetch-redlist-species.ts` | Fetch IUCN Red List assessments for a taxon | ~5-30 min |
+| `fetch-gbif-species.ts` | Fetch GBIF occurrence counts per species | ~15 sec - 8.5 min |
+| `fetch-all-taxa.ts` | Batch fetch all taxa from IUCN Red List | ~2-4 hours |
+| `enrich-gbif-names.ts` | Add scientific names to GBIF CSV files | ~1-3 min |
+| `enrich-common-names.ts` | Add vernacular names from GBIF | ~2-5 min |
+| `generate-taxa-summary.ts` | Generate pre-computed summary statistics | &lt;1 sec |
+
+## Fetching IUCN Red List Data
+
+### Single Taxon
+
+Fetch Red List assessments for a specific taxonomic group:
+
+```bash
+npx tsx scripts/fetch-redlist-species.ts <taxon>
+```
+
+**Available taxa:**
+- `plantae` - Plants
+- `mammalia` - Mammals
+- `aves` - Birds
+- `reptilia` - Reptiles
+- `amphibia` - Amphibians
+- `actinopterygii` - Ray-finned Fishes
+- `chondrichthyes` - Sharks & Rays
+- `insecta` - Insects
+- `arachnida` - Arachnids
+- `gastropoda` - Snails & Slugs
+- `bivalvia` - Bivalves
+- `malacostraca` - Crustaceans
+- `anthozoa` - Corals & Anemones
+- `ascomycota` - Sac Fungi
+- `basidiomycota` - Mushrooms
+
+**Examples:**
+
+```bash
+# Fetch all mammals
+npx tsx scripts/fetch-redlist-species.ts mammalia
+
+# Test with first 3 pages only
+npx tsx scripts/fetch-redlist-species.ts plantae --pages 3
+
+# Resume incomplete fetch
+npx tsx scripts/fetch-redlist-species.ts aves --resume
+```
+
+**Options:**
+- `--pages N` - Fetch only N pages (default: all)
+- `--start-page N` - Start from page N (default: 1)
+- `--resume` - Resume from existing partial data
+
+**Output:**
+- Creates `app/data/redlist-{taxon}.json` with species data
+- Includes assessment history, population trends, and country ranges
+- Auto-saves progress every page for resumability
+
+### All Taxa
+
+Fetch data for all taxonomic groups with automatic progress tracking:
+
+```bash
+npx tsx scripts/fetch-all-taxa.ts
+```
+
+**Options:**
+- `--force` - Re-fetch all taxa from scratch
+- `--force <taxon>` - Re-fetch only specified taxon
+- `--skip <taxon>` - Skip specified taxon
+- `--only <taxon>` - Fetch only specified taxon(s)
+- `--dry-run` - Preview without fetching
+
+**Examples:**
+
+```bash
+# Fetch all missing or incomplete taxa
+npx tsx scripts/fetch-all-taxa.ts
+
+# Force re-fetch all data
+npx tsx scripts/fetch-all-taxa.ts --force
+
+# Fetch only birds and mammals
+npx tsx scripts/fetch-all-taxa.ts --only aves --only mammalia
+
+# Skip plants (too large for testing)
+npx tsx scripts/fetch-all-taxa.ts --skip plantae
+```
+
+The script automatically:
+- Detects existing data and resumes incomplete fetches
+- Shows progress for each taxon
+- Provides summary statistics on completion
+
+## Fetching GBIF Occurrence Data
+
+### Per-Species Observation Counts
+
+Fetch GBIF occurrence records for species in a taxonomic group:
+
+```bash
+npx tsx scripts/fetch-gbif-species.ts <taxon>
+```
+
+**Examples:**
+
+```bash
+# Fetch GBIF data for mammals
+npx tsx scripts/fetch-gbif-species.ts mammalia
+
+# Fetch data for plants (takes ~5.5 minutes)
+npx tsx scripts/fetch-gbif-species.ts plantae
+```
+
+**What it does:**
+
+<Steps>
+  <Step title="Fetch occurrence facets">
+    Queries GBIF for species-level observation counts using faceted search (wild observations only)
+  </Step>
+
+  <Step title="Validate species keys">
+    Filters to rank=SPECIES and taxonomicStatus=ACCEPTED to exclude subspecies and synonyms
+  </Step>
+
+  <Step title="Load assessment years">
+    Reads IUCN assessment dates from Red List JSON files
+  </Step>
+
+  <Step title="Calculate post-assessment observations">
+    For each assessment year, queries GBIF for observations added after that date
+  </Step>
+
+  <Step title="Write CSV output">
+    Creates `app/data/gbif-{taxon}.csv` with columns:
+    - `species_key` - GBIF species identifier
+    - `observations_total` - Total occurrence count
+    - `scientific_name` - Canonical species name
+    - `common_name` - English vernacular name
+    - `observations_after_assessment_year` - New records since last IUCN assessment
+  </Step>
+</Steps>
+
+**Expected runtimes (Feb 2026):**
+
+| Taxon | Species | Runtime |
+|-------|---------|---------|
+| Amphibians | 5,839 | ~15 sec |
+| Birds | 11,192 | ~45 sec |
+| Reptiles | 9,116 | ~45 sec |
+| Fungi | 52,066 | ~50 sec |
+| Mammals | 4,832 | ~1 min |
+| Plants | 200,419 | ~5.5 min |
+| Fishes | 22,945 | ~8 min |
+| Invertebrates | 325,941 | ~8.5 min |
+
+**Basis of Record Filter:**
+
+Only wild observation records are counted. Excluded:
+- `FOSSIL_SPECIMEN` - Extinct species
+- `MATERIAL_CITATION` - Literature references
+- `PRESERVED_SPECIMEN` - Museum collections
+- `LIVING_SPECIMEN` - Zoos/botanical gardens
+
+## Enrichment Scripts
+
+### Add Scientific Names
+
+Enrich GBIF CSV files with canonical scientific names:
+
+```bash
+npx tsx scripts/enrich-gbif-names.ts <taxon>
+npx tsx scripts/enrich-gbif-names.ts all
+```
+
+Fetches canonical names from GBIF Species API and adds a `scientific_name` column to existing CSV files.
+
+### Add Common Names
+
+Enrich GBIF CSV files with English vernacular names:
+
+```bash
+npx tsx scripts/enrich-common-names.ts <taxon>
+npx tsx scripts/enrich-common-names.ts all
+```
+
+Adds a `common_name` column using GBIF's vernacular names endpoint with Accept-Language=en header.
+
+## Generate Taxa Summary
+
+Pre-compute summary statistics for the taxa overview table:
+
+```bash
+npx tsx scripts/generate-taxa-summary.ts
+```
+
+**Output:** `app/data/taxa-summary.json` (~1 KB)
+
+This file contains:
+- Total species assessed per taxon
+- Percentage of described species assessed
+- Number and percentage of outdated assessments (>10 years)
+- IUCN category breakdown (CR/EN/VU/NT/LC/DD/EX)
+- GBIF observation statistics (total, mean, median, distribution)
+
+Run this script **after** fetching Red List and GBIF data to regenerate the summary.
+
+## Data Flow Architecture
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ 1. fetch-redlist-species.ts                            │
+│    ↓ IUCN Red List API                                  │
+│    ↓ data/redlist-{taxon}.json                          │
+└─────────────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────────────┐
+│ 2. fetch-gbif-species.ts                                │
+│    ↓ GBIF Occurrence API                                │
+│    ↓ data/gbif-{taxon}.csv                              │
+└─────────────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────────────┐
+│ 3. enrich-gbif-names.ts + enrich-common-names.ts        │
+│    ↓ GBIF Species API                                   │
+│    ↓ Enriched CSV with names                            │
+└─────────────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────────────┐
+│ 4. generate-taxa-summary.ts                             │
+│    ↓ Read all JSON + CSV files                          │
+│    ↓ data/taxa-summary.json                             │
+└─────────────────────────────────────────────────────────┘
+                    ↓
+┌─────────────────────────────────────────────────────────┐
+│ 5. Dashboard API Routes                                 │
+│    • /api/taxa - Serves taxa-summary.json               │
+│    • /api/redlist/species - Serves redlist JSON + GBIF  │
+│    • /api/species - Serves GBIF-only species            │
+└─────────────────────────────────────────────────────────┘
+```
+
+## Recommended Workflow
+
+For a complete data refresh:
+
+<Steps>
+  <Step title="Fetch Red List data">
+    ```bash
+    npx tsx scripts/fetch-all-taxa.ts
+    ```
+    This takes 2-4 hours and fetches ~600K species assessments.
+  </Step>
+
+  <Step title="Fetch GBIF occurrence data">
+    Run in parallel for all main taxa:
+    ```bash
+    npx tsx scripts/fetch-gbif-species.ts mammalia &
+    npx tsx scripts/fetch-gbif-species.ts aves &
+    npx tsx scripts/fetch-gbif-species.ts reptilia &
+    npx tsx scripts/fetch-gbif-species.ts amphibia &
+    npx tsx scripts/fetch-gbif-species.ts fishes &
+    npx tsx scripts/fetch-gbif-species.ts invertebrates &
+    npx tsx scripts/fetch-gbif-species.ts plantae &
+    npx tsx scripts/fetch-gbif-species.ts fungi &
+    ```
+    Total runtime: ~10 minutes when run in parallel.
+  </Step>
+
+  <Step title="Enrich with names">
+    ```bash
+    npx tsx scripts/enrich-gbif-names.ts all
+    npx tsx scripts/enrich-common-names.ts all
+    ```
+  </Step>
+
+  <Step title="Generate summary">
+    ```bash
+    npx tsx scripts/generate-taxa-summary.ts
+    ```
+  </Step>
+
+  <Step title="Start the dashboard">
+    ```bash
+    npm run dev
+    ```
+    Your dashboard now has fresh data from IUCN and GBIF!
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+### Rate Limiting
+
+If you encounter IUCN API rate limits:
+- The scripts automatically retry with exponential backoff
+- Use `--resume` to continue from the last saved page
+- Consider running overnight for large taxa
+
+### Incomplete Data
+
+If a fetch fails partway through:
+- Progress is auto-saved every page
+- Use `--resume` flag to continue from the last page
+- Check `data/redlist-{taxon}.json` for partial results
+
+### GBIF Validation Errors
+
+The GBIF scripts filter out non-species taxa (subspecies, synonyms, genera). This is expected behavior to ensure clean species-level data.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="gear" href="/guides/configuration">
+    Learn about taxa configuration and environment variables
+  </Card>
+  
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore the API routes that serve this data
+  </Card>
+</CardGroup>
